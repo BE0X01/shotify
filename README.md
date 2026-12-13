@@ -30,6 +30,35 @@ shotfy는 Windows 11용 트레이 캡처 앱입니다.
 
 확장자는 저장 형식에 맞춰 자동으로 붙습니다. 이름이 겹치면 `_01`, `_02`, `_03` 순으로 번호가 붙습니다.
 
+
+## 사용 예시
+
+아래 화면은 Shotfy v1.0.2에서 예시 창을 대상으로 캡처했습니다. 표의 이미지를 누르면 원본 PNG를 볼 수 있습니다.
+
+### 영역 선택과 저장 결과
+
+영역 캡처 단축키를 누르고 필요한 부분을 드래그합니다. 파일로 자동 저장이 켜져 있으면 마우스를 놓을 때 선택한 부분이 저장됩니다.
+
+| 드래그로 영역 선택 | 선택 영역 저장 결과 |
+| --- | --- |
+| [<img src="docs/screenshots/region-selection.png" alt="어두운 배경 위 점선으로 표시된 선택 영역" width="400">](docs/screenshots/region-selection.png) | [<img src="docs/screenshots/region-result.png" alt="드래그한 영역만 담긴 PNG" width="400">](docs/screenshots/region-result.png) |
+
+### 활성 창을 투명 배경으로 캡처
+
+**윈도우 → 창 바깥 배경 → 투명**을 선택하고 활성 창을 캡처합니다. PNG와 WebP는 둥근 창 모서리 주변의 투명도를 유지합니다.
+
+| 투명 배경 설정 | 활성 창 캡처 결과 |
+| --- | --- |
+| [<img src="docs/screenshots/window-settings.png" alt="투명 격자무늬가 표시된 창 설정" width="400">](docs/screenshots/window-settings.png) | [<img src="docs/screenshots/transparent-window.png" alt="창 바깥에 투명도가 포함된 활성 창 PNG" width="400">](docs/screenshots/transparent-window.png) |
+
+### 캡처와 파일 저장 설정
+
+**캡처**에서 카운트다운, 클립보드 복사, 자동 저장, 캡처별 소리를 설정할 수 있습니다. **저장**에서는 폴더와 형식을 고르고 파일명이 어떻게 만들어지는지 미리 볼 수 있습니다.
+
+| 캡처 설정 | 저장 형식과 파일명 미리보기 |
+| --- | --- |
+| [<img src="docs/screenshots/capture-settings.png" alt="카운트다운과 캡처별 효과음 설정" width="400">](docs/screenshots/capture-settings.png) | [<img src="docs/screenshots/save-settings.png" alt="WebP 무손실 선택과 파일명 규칙 미리보기" width="400">](docs/screenshots/save-settings.png) |
+
 ## 빌드
 
 Windows에서 .NET 10 SDK로 빌드할 수 있습니다. 설치 파일을 만들려면 [Inno Setup 6](https://jrsoftware.org/inno-setup/downloads)이 필요합니다.
