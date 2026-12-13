@@ -5,12 +5,12 @@ namespace Shotfy;
 
 internal sealed class SettingsWindow : Form
 {
-    private static readonly Color Paper = Color.FromArgb(255, 255, 253);
-    private static readonly Color Sidebar = Color.FromArgb(246, 247, 246);
-    private static readonly Color Line = Color.FromArgb(223, 228, 222);
-    private static readonly Color Ink = Color.FromArgb(28, 37, 34);
-    private static readonly Color Muted = Color.FromArgb(92, 106, 99);
-    private static readonly Color Accent = Color.FromArgb(31, 91, 72);
+    private static readonly Color Paper = Color.FromArgb(252, 254, 255);
+    private static readonly Color Sidebar = Color.FromArgb(239, 247, 250);
+    private static readonly Color Line = Color.FromArgb(198, 219, 228);
+    private static readonly Color Ink = Color.FromArgb(20, 46, 59);
+    private static readonly Color Muted = Color.FromArgb(68, 100, 114);
+    private static readonly Color Accent = Color.FromArgb(7, 108, 144);
     private readonly Panel body = new() { Location = new Point(140, 0), Size = new Size(500, 359), BackColor = Paper };
     private readonly Button[] navigation;
     private readonly Panel[] pages;
@@ -37,7 +37,8 @@ internal sealed class SettingsWindow : Form
     private readonly TextBox fileNamePattern;
     private readonly Label fileNameExample;
     private readonly Choice format;
-    private readonly NumericUpDown quality;
+    private readonly TrackBar quality;
+    private readonly Label qualityValue;
     private readonly CheckBox lossless;
     private readonly Choice background;
     private readonly Button colorButton;
@@ -69,7 +70,7 @@ internal sealed class SettingsWindow : Form
         {
             Bounds = new Rectangle(15, 25, 28, 28), Image = brand, SizeMode = PictureBoxSizeMode.Zoom
         });
-        sidebar.Controls.Add(LabelAt("shotfy", 51, 23, 84, 32, 17, true));
+        sidebar.Controls.Add(LabelAt("shotfy", 51, 23, 84, 32));
         Controls.Add(sidebar);
         Controls.Add(new Panel { BackColor = Line, Bounds = new Rectangle(139, 0, 1, 420) });
         Controls.Add(body);
@@ -79,12 +80,10 @@ internal sealed class SettingsWindow : Form
         var minimize = ButtonAt("−", 536, 5, 46, 30);
         minimize.AccessibleName = "최소화";
         minimize.FlatAppearance.BorderSize = 0;
-        minimize.Font = UiFonts.Font(16);
         minimize.Click += (_, _) => Hide();
         var close = ButtonAt("×", 586, 5, 46, 30);
         close.AccessibleName = "닫기";
         close.FlatAppearance.BorderSize = 0;
-        close.Font = UiFonts.Font(16);
         close.Click += (_, _) => Hide();
         Controls.AddRange([drag, minimize, close]);
         drag.BringToFront();
@@ -113,7 +112,7 @@ internal sealed class SettingsWindow : Form
         startup = CheckAt("Windows 로그인 시 트레이에서 시작", 24, 77, Settings.StartsWithWindows());
         notifications = CheckAt("캡처 완료 알림 표시", 24, 112, settings.Notify);
         updateVersions = LabelAt("", 24, 180, 446, 28);
-        updateState = LabelAt("", 24, 207, 446, 28, 9, false, Muted);
+        updateState = LabelAt("", 24, 207, 446, 28, small: true, color: Muted);
         updateCheck = ButtonAt("업데이트 확인", 24, 246, 116, 30);
         updateCheck.Click += (_, _) => UpdateRequested?.Invoke();
         releaseLink = ButtonAt("릴리즈 열기", 150, 246, 102, 30);
@@ -136,7 +135,7 @@ internal sealed class SettingsWindow : Form
         windowSound = CheckAt("활성 윈도우 캡처", 169, 261, settings.PlayWindowSound, 157);
         regionSound = CheckAt("영역 캡처", 335, 261, settings.PlayRegionSound, 134);
         capture.Controls.AddRange([LabelAt("카운트다운", 24, 74, 210, 30), delay, autoCopy, autoSave, dimRegionBackground,
-            LabelAt("캡처 시 사운드 재생", 24, 232, 360, 26, 10, true), screenSound, windowSound, regionSound]);
+            LabelAt("캡처 시 사운드 재생", 24, 232, 360, 26), screenSound, windowSound, regionSound]);
 
         var window = pages[2];
         Heading(window, "윈도우");
@@ -179,20 +178,24 @@ internal sealed class SettingsWindow : Form
             Bounds = new Rectangle(24, 150, 446, 28),
             BorderStyle = BorderStyle.FixedSingle
         };
-        fileNameExample = LabelAt("", 24, 171, 446, 28, 9, false, Muted);
+        fileNameExample = LabelAt("", 24, 171, 446, 28, small: true, color: Muted);
         fileNameExample.AccessibleName = "파일명 미리보기";
-        var tokens = LabelAt("Y%  M%  D%  h%  m%  s%  n%", 269, 120, 201, 25, 9, false, Muted);
+        var tokens = LabelAt("Y%  M%  D%  h%  m%  s%  n%", 225, 120, 245, 25, small: true, color: Muted);
         const string tokenHelp = "Y% 연도 4자리 · M% 월 · D% 일\nh% 시 · m% 분 · s% 초 · n% 밀리초 앞 2자리";
         details.SetToolTip(tokens, tokenHelp);
         details.SetToolTip(fileNamePattern, tokenHelp);
 
         format = SelectAt(["PNG", "JPG", "WebP"], 306, 199, 164);
         format.SelectedIndex = (int)settings.Format;
-        quality = new NumericUpDown
+        qualityValue = LabelAt("", 427, 235, 43, 31, small: true, color: Muted);
+        quality = new ThemedTrackBar
         {
-            Bounds = new Rectangle(306, 237, 164, 28), Minimum = 1, Maximum = 100,
-            Value = Math.Clamp(settings.Quality, 1, 100), TextAlign = HorizontalAlignment.Right
+            Bounds = new Rectangle(274, 233, 148, 33), Minimum = 1, Maximum = 100,
+            Value = Math.Clamp(settings.Quality, 1, 100), TickStyle = TickStyle.None,
+            AutoSize = false, AccessibleName = "손실 압축 품질", SmallChange = 1, LargeChange = 10
         };
+        quality.ValueChanged += (_, _) => qualityValue.Text = $"{quality.Value}%";
+        qualityValue.Text = $"{quality.Value}%";
         lossless = CheckAt("WebP 무손실", 24, 269, settings.WebPLossless);
         format.SelectedIndexChanged += (_, _) => { UpdateFormat(); UpdateFileNameExample(); };
         fileNamePattern.TextChanged += (_, _) => UpdateFileNameExample();
@@ -202,8 +205,8 @@ internal sealed class SettingsWindow : Form
         storage.Controls.AddRange([LabelAt("저장 폴더", 24, 67, 180, 24), folder, browse,
             LabelAt("파일명 규칙", 24, 119, 195, 26), tokens, fileNamePattern, fileNameExample,
             LabelAt("이미지 형식", 24, 195, 220, 34), format,
-            LabelAt("손실 압축 품질", 24, 232, 220, 35), quality, lossless,
-            LabelAt("JPG는 투명 영역을 지정한 배경색으로 채웁니다.", 24, 308, 446, 28, 9, false, Muted)]);
+            LabelAt("손실 압축 품질", 24, 232, 220, 35), quality, qualityValue, lossless,
+            LabelAt("JPG는 투명 영역을 지정한 배경색으로 채웁니다.", 24, 308, 446, 28, small: true, color: Muted)]);
 
 
         var shortcuts = pages[4];
@@ -211,7 +214,7 @@ internal sealed class SettingsWindow : Form
         screenKey = KeyRow(shortcuts, "전체화면 캡처", 108, settings.ScreenKey);
         windowKey = KeyRow(shortcuts, "활성 윈도우 캡처", 152, settings.WindowKey);
         regionKey = KeyRow(shortcuts, "영역 캡처", 196, settings.RegionKey);
-        shortcuts.Controls.Add(LabelAt("Backspace 또는 Delete를 누르면 단축키가 해제됩니다.", 24, 251, 446, 34, 9, false, Muted));
+        shortcuts.Controls.Add(LabelAt("Backspace 또는 Delete를 누르면 단축키가 해제됩니다.", 24, 251, 446, 34, small: true, color: Muted));
 
         foreach (var field in new[] { screenKey, windowKey, regionKey })
         {
@@ -222,14 +225,14 @@ internal sealed class SettingsWindow : Form
         Activated += (_, _) =>
             editingShortcut(screenKey.Focused || windowKey.Focused || regionKey.Focused);
 
-        feedback = LabelAt(status, 162, 367, 354, 45, 9, false, Muted);
+        feedback = LabelAt(status, 162, 367, 354, 45, small: true, color: Muted);
         feedback.AutoEllipsis = true;
         Controls.Add(feedback);
         var apply = ButtonAt("저장", 526, 371, 90, 34);
         apply.ForeColor = Color.White;
         apply.BackColor = Accent;
         apply.FlatAppearance.BorderSize = 0;
-        apply.FlatAppearance.MouseOverBackColor = Color.FromArgb(25, 76, 60);
+        apply.FlatAppearance.MouseOverBackColor = Color.FromArgb(6, 86, 116);
         apply.Click += (_, _) => Apply();
         Controls.Add(apply);
         SelectPage(0);
@@ -410,7 +413,7 @@ internal sealed class SettingsWindow : Form
             SaveFolder = folder.Text.Trim(),
             FileNamePattern = string.IsNullOrWhiteSpace(fileNamePattern.Text) ? null : fileNamePattern.Text,
             Format = (ImageType)format.SelectedIndex,
-            Quality = (int)quality.Value,
+            Quality = quality.Value,
             WebPLossless = lossless.Checked,
             Delay = new[] { 0, 3, 5, 10 }[delay.SelectedIndex],
             SolidBackground = background.SelectedIndex == 1,
@@ -455,7 +458,7 @@ internal sealed class SettingsWindow : Form
         for (int i = 0; i < pages.Length; i++)
         {
             pages[i].Visible = i == index;
-            navigation[i].BackColor = i == index ? Color.FromArgb(231, 235, 232) : Sidebar;
+            navigation[i].BackColor = i == index ? Color.FromArgb(218, 239, 247) : Sidebar;
             navigation[i].ForeColor = i == index ? Accent : Ink;
         }
         pages[index].BringToFront();
@@ -463,15 +466,15 @@ internal sealed class SettingsWindow : Form
 
     private static void Heading(Panel page, string title, string? description = null)
     {
-        page.Controls.Add(LabelAt(title, 24, 25, 452, 36, 19, true));
-        if (description is not null) page.Controls.Add(LabelAt(description, 24, 67, 452, 26, 10, false, Muted));
+        page.Controls.Add(LabelAt(title, 24, 25, 452, 36));
+        if (description is not null) page.Controls.Add(LabelAt(description, 24, 67, 452, 26, color: Muted));
     }
 
-    private static Label LabelAt(string text, int x, int y, int width, int height, float size = 10, bool bold = false, Color? color = null) =>
+    private static Label LabelAt(string text, int x, int y, int width, int height, bool small = false, Color? color = null) =>
         new SmoothLabel()
         {
             Text = text, TextAlign = ContentAlignment.MiddleLeft, Bounds = new Rectangle(x, y, width, height),
-            ForeColor = color ?? Ink, Font = size == 10 && !bold ? UiFonts.Regular : UiFonts.Font(size, bold),
+            ForeColor = color ?? Ink, Font = small ? UiFonts.Small : UiFonts.Regular,
             UseCompatibleTextRendering = true
         };
 
@@ -483,7 +486,7 @@ internal sealed class SettingsWindow : Form
             BackColor = Paper, ForeColor = Ink, UseCompatibleTextRendering = true, Cursor = Cursors.Hand
         };
         button.FlatAppearance.BorderColor = Line;
-        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(226, 237, 231);
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(225, 242, 248);
         return button;
     }
 
@@ -513,7 +516,7 @@ internal sealed class SettingsWindow : Form
         private readonly ContextMenuStrip popup = new()
         {
             ShowImageMargin = false,
-            Renderer = new ToolStripProfessionalRenderer(new ChoiceColors())
+            Renderer = CreateMenuRenderer()
         };
         private int selectedIndex = -1;
         public event EventHandler? SelectedIndexChanged;
@@ -584,6 +587,41 @@ internal sealed class SettingsWindow : Form
         }
     }
 
+    internal static Color ThemeInk => Ink;
+    internal static ToolStripRenderer CreateMenuRenderer() => new ToolStripProfessionalRenderer(new ChoiceColors());
+
+    private sealed class ThemedTrackBar : TrackBar
+    {
+        public ThemedTrackBar()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Parent?.BackColor ?? Paper);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            int x = 9 * DeviceDpi / 96;
+            int y = Height / 2;
+            int end = Width - x;
+            int thumb = x + (int)Math.Round((end - x) * (Value - Minimum) / (double)(Maximum - Minimum));
+            using var rail = new Pen(Line, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var filled = new Pen(Enabled ? Accent : Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            e.Graphics.DrawLine(rail, x, y, end, y);
+            e.Graphics.DrawLine(filled, x, y, thumb, y);
+            using var grip = new SolidBrush(Enabled ? Accent : Muted);
+            float radius = 5.5f * DeviceDpi / 96;
+            e.Graphics.FillEllipse(grip, thumb - radius, y - radius, radius * 2, radius * 2);
+            if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, ClientRectangle);
+        }
+
+        protected override void OnValueChanged(EventArgs e)
+        {
+            base.OnValueChanged(e);
+            Invalidate();
+        }
+    }
+
     private sealed class ChoiceColors : ProfessionalColorTable
     {
         public override Color ToolStripDropDownBackground => Paper;
@@ -634,10 +672,10 @@ internal sealed class SettingsWindow : Form
         {
             var (background, shadow) = options();
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            e.Graphics.Clear(background.A == 0 ? Color.FromArgb(247, 249, 246) : background);
+            e.Graphics.Clear(background.A == 0 ? Color.FromArgb(246, 250, 252) : background);
             if (background.A == 0)
             {
-                using var square = new SolidBrush(Color.FromArgb(232, 238, 232));
+                using var square = new SolidBrush(Color.FromArgb(226, 240, 245));
                 for (int y = 0; y < Height; y += 15)
                 for (int x = (y / 15 % 2) * 15; x < Width; x += 30)
                     e.Graphics.FillRectangle(square, x, y, 15, 15);
@@ -651,7 +689,7 @@ internal sealed class SettingsWindow : Form
                     var area = Rectangle.Inflate(bounds, spread, spread);
                     area.Offset(0, 4);
                     using var outline = RoundRect(area, 10 + spread);
-                    using var tint = new SolidBrush(Color.FromArgb(7, 31, 44, 39));
+                    using var tint = new SolidBrush(Color.FromArgb(7, 22, 52, 69));
                     e.Graphics.FillPath(tint, outline);
                 }
             }

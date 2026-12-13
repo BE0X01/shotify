@@ -6,7 +6,7 @@ shotfy는 Windows 11용 트레이 캡처 앱입니다.
 
 ## 설치
 
-[최신 릴리즈](https://github.com/BE0X01/Shotify/releases/latest)에서 Windows x64 설치 파일을 받으세요. 설치본에 .NET 런타임이 포함되어 있습니다. 설치 후 시작 메뉴의 **shotfy**를 실행하면 트레이에서 캡처와 환경설정을 열 수 있습니다.
+[최신 릴리즈](https://github.com/BE0X01/Shotify/releases/latest)에서 Windows x64 설치 파일을 받으세요. 설치본에 .NET 런타임이 포함되어 있습니다. 기본 설치 경로는 `C:\Program Files\Shotfy`입니다. 다른 위치를 고르면 마지막에 `Shotfy`가 붙습니다. 설치 후 시작 메뉴의 **shotfy**를 실행하면 트레이에서 캡처와 환경설정을 열 수 있습니다.
 
 ## 사용법
 
@@ -36,9 +36,9 @@ Windows에서 .NET 10 SDK로 빌드할 수 있습니다. 설치 파일을 만들
 
 ```powershell
 dotnet publish .\shotfy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o .\release\win-x64
-ISCC.exe /DAppVersion=1.0.0 .\installer\shotfy.iss
+ISCC.exe /DAppVersion=1.0.1 .\installer\shotfy.iss
 ```
 
 설치 파일은 `release\installer`에 생성됩니다. 직접 게시한 실행 파일을 옮길 때는 함께 생성된 `Assets` 폴더도 옮기세요. 사용자 설정은 `%LOCALAPPDATA%\shotfy\Settings.json`에 저장됩니다.
 
-소스 라이선스는 [MIT](LICENSE)입니다. Pretendard 글꼴은 [SIL Open Font License](Assets/Pretendard-OFL.txt)로 제공됩니다. 공식 설치본에 포함한 **iPhone Screenshot** 효과음의 출처와 사용 조건은 [Quick Sounds](https://quicksounds.com/sound/28324/iphone-screenshot)와 [Standard License](https://quicksounds.com/page/license-agreement)에서 확인할 수 있습니다. 소스에는 직접 합성한 기본 효과음이 포함되어 있습니다.
+소스 라이선스는 [MIT](LICENSE)입니다. 공식 설치본에 포함한 **iPhone Screenshot** 효과음의 출처와 사용 조건은 [Quick Sounds](https://quicksounds.com/sound/28324/iphone-screenshot)와 [Standard License](https://quicksounds.com/page/license-agreement)에서 확인할 수 있습니다. 소스에는 직접 합성한 기본 효과음이 포함되어 있습니다.

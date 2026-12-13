@@ -8,7 +8,8 @@ internal sealed class TrayApp : ApplicationContext
     private readonly NotifyIcon tray;
     private readonly Icon icon = new(Path.Combine(AppContext.BaseDirectory, "Assets", "shotfy.ico"));
     private readonly ContextMenuStrip menu = new();
-    private readonly System.Windows.Forms.Timer foregroundMonitor = new() { Interval = 125 };
+    private readonly Native.WindowEvent foregroundChanged;
+    private readonly nint foregroundHook;
     private readonly ToolStripMenuItem[] delayItems;
     private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 1000 };
     private readonly CancellationTokenSource updateLifetime = new();
@@ -32,6 +33,8 @@ internal sealed class TrayApp : ApplicationContext
         }
 
         menu.Font = UiFonts.Regular;
+        menu.ForeColor = SettingsWindow.ThemeInk;
+        menu.Renderer = SettingsWindow.CreateMenuRenderer();
         menu.Items.Add("전체화면 캡처", null, (_, _) => BeginCapture(CaptureMode.Screen, lastTarget));
         menu.Items.Add("활성 윈도우 캡처", null, (_, _) => BeginCapture(CaptureMode.Window, lastTarget));
         menu.Items.Add("영역 캡처", null, (_, _) => BeginCapture(CaptureMode.Region, lastTarget));
@@ -60,14 +63,13 @@ internal sealed class TrayApp : ApplicationContext
 
         tray = new NotifyIcon { Icon = icon, Text = "shotfy", ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => ShowSettings();
-        foregroundMonitor.Tick += (_, _) =>
+        lastTarget = Native.ResolveCaptureTarget(Native.GetForegroundWindow(), 0);
+        foregroundChanged = (_, _, window, _, _, _, _) =>
         {
-            nint foreground = Native.GetForegroundWindow();
-            if (!menu.Visible && Native.IsCaptureTarget(foreground)) lastTarget = foreground;
+            if (!menu.Visible && Native.IsCaptureTarget(window)) lastTarget = window;
         };
-        nint initialForeground = Native.GetForegroundWindow();
-        if (Native.IsCaptureTarget(initialForeground)) lastTarget = initialForeground;
-        foregroundMonitor.Start();
+        const uint foregroundEvent = 0x0003;
+        foregroundHook = Native.SetWinEventHook(foregroundEvent, foregroundEvent, 0, foregroundChanged, 0, 0, 0);
 
         hotkeys.Pressed += mode => BeginCapture(mode, Native.GetForegroundWindow());
         var errors = hotkeys.Update(settings, keepPreviousOnFailure: false);
@@ -197,11 +199,13 @@ internal sealed class TrayApp : ApplicationContext
                 return;
             }
 
-            nint window = Native.IsCaptureTarget(foreground) ? foreground : lastTarget;
+            nint window = mode == CaptureMode.Window ? Native.ResolveCaptureTarget(foreground, lastTarget) : 0;
             await Task.Yield();
             if (snapshot.Delay > 0 && !await Countdown.RunAsync(snapshot.Delay, cancellation.Token)) return;
 
             cancellation.Token.ThrowIfCancellationRequested();
+            if (mode == CaptureMode.Window && !Native.IsCaptureTarget(window))
+                window = Native.ResolveCaptureTarget(Native.GetForegroundWindow(), lastTarget);
             using Bitmap? bitmap = await CaptureAsync(mode, window, snapshot, cancellation.Token);
             if (bitmap is null) return;
             var capturedAt = DateTimeOffset.Now;
@@ -236,7 +240,7 @@ internal sealed class TrayApp : ApplicationContext
         if (mode == CaptureMode.Window)
         {
             if (!Native.IsCaptureTarget(window))
-                throw new InvalidOperationException("캡처할 창을 먼저 활성화하세요.");
+                throw new InvalidOperationException("캡처할 수 있는 창이 없습니다.");
             using var raw = await WindowCapture.CaptureAsync(window, token);
             Color background = settings.SolidBackground ? settings.BackgroundColor : Color.Transparent;
             return CaptureOutput.ComposeWindow(raw, background, settings.Shadow);
@@ -261,7 +265,8 @@ internal sealed class TrayApp : ApplicationContext
     protected override void ExitThreadCore()
     {
         currentCapture?.Cancel();
-        foregroundMonitor.Dispose();
+        if (foregroundHook != 0) Native.UnhookWinEvent(foregroundHook);
+        GC.KeepAlive(foregroundChanged);
         updateTimer.Dispose();
         updateLifetime.Cancel();
         updateLifetime.Dispose();
@@ -286,11 +291,11 @@ internal sealed class Countdown : Form
         ShowInTaskbar = false;
         TopMost = true;
         ClientSize = new Size(180, 82);
-        BackColor = Color.FromArgb(32, 38, 43);
+        BackColor = Color.FromArgb(12, 61, 83);
         ForeColor = Color.White;
         var work = Screen.FromPoint(Cursor.Position).WorkingArea;
         Location = new Point(work.Left + (work.Width - Width) / 2, work.Top + 44);
-        display = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = UiFonts.Font(18), UseCompatibleTextRendering = true };
+        display = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = UiFonts.Regular, UseCompatibleTextRendering = true };
         Controls.Add(display);
     }
 

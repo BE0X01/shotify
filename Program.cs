@@ -6,7 +6,6 @@ internal static class Program
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        UiFonts.Initialize();
         if (args is ["--probe", var path])
         {
             Probe.Run(path);

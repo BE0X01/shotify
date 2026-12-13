@@ -22,6 +22,15 @@ internal static class Probe
             try
             {
                 await Task.Delay(420);
+                Require(Native.IsCaptureTarget(sample.Handle), "visible application window is eligible for foreground capture");
+                Require(Native.ResolveCaptureTarget(0, sample.Handle) == sample.Handle, "visible previous window used when the shell has focus");
+                using (var hidden = new Form())
+                {
+                    Require(!Native.IsCaptureTarget(hidden.Handle), "hidden window cannot replace a valid capture target");
+                    Require(Native.ResolveCaptureTarget(hidden.Handle, sample.Handle) == sample.Handle,
+                        "invalid foreground falls back to the last valid window");
+                }
+                report.Add("visible foreground and shell/hidden-window fallbacks verified");
                 using var raw = await WindowCapture.CaptureAsync(sample.Handle, CancellationToken.None);
                 var borderless = await WindowCapture.GetBorderlessAccessAsync();
                 report.Add($"Windows borderless access: {borderless?.ToString() ?? "unavailable"}");
@@ -95,7 +104,7 @@ internal static class Probe
                 report.Add("shortcut registration, cross-window conflict and rollback verified");
 
                 Settings? applied = null;
-                using var ui = new SettingsWindow(settings, "", (updated, _) => { applied = updated; return null; }, _ => { });
+                using var ui = new SettingsWindow(settings with { Format = ImageType.Jpg }, "", (updated, _) => { applied = updated; return null; }, _ => { });
                 ui.Show();
                 await Task.Delay(200);
                 using (var screenshot = await WindowCapture.CaptureAsync(ui.Handle, CancellationToken.None))
@@ -135,12 +144,12 @@ internal static class Probe
                 Require(applied != null && !applied.PlaysSound(CaptureMode.Screen) &&
                     applied.PlaysSound(CaptureMode.Window) && applied.PlaysSound(CaptureMode.Region),
                     "capture sound settings are independent");
-                Require(ReleaseUpdates.ParseTag("v1.0.1") > ReleaseUpdates.Current &&
-                    ReleaseUpdates.ParseTag("v1.0.0") == ReleaseUpdates.Current, "release version ordering");
+                Require(ReleaseUpdates.ParseTag("v1.0.2") > ReleaseUpdates.Current &&
+                    ReleaseUpdates.ParseTag("v1.0.1") == ReleaseUpdates.Current, "release version ordering");
                 bool checkedManually = false;
                 ui.UpdateRequested += () => checkedManually = true;
                 tabs.First(button => button.Text == "일반").PerformClick();
-                ui.SetUpdateStatus(ReleaseUpdates.ParseTag("v1.0.1"), "업데이트 있음", false);
+                ui.SetUpdateStatus(ReleaseUpdates.ParseTag("v1.0.2"), "업데이트 있음", false);
                 ui.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Panel>())
                     .SelectMany(panel => panel.Controls.OfType<Button>()).Single(button => button.Text == "업데이트 확인").PerformClick();
                 Require(checkedManually, "manual update check");
@@ -156,9 +165,13 @@ internal static class Probe
                 apply.PerformClick();
                 Require(applied?.FileNamePattern == null, "invalid filename rule cannot be saved");
                 fileRule.Text = "shot_Y%-M%-D%_h%-m%-s%_n%";
-                Require(fileExample.Text.Contains("shot_") && fileExample.Text.EndsWith(".png") && !fileExample.Text.Contains('%'),
+                Require(fileExample.Text.Contains("shot_") && fileExample.Text.EndsWith(".jpg") && !fileExample.Text.Contains('%'),
                     "filename preview displays the expanded name");
+                var quality = storage.Controls.OfType<TrackBar>().Single();
+                Require(quality.Enabled && !storage.Controls.OfType<NumericUpDown>().Any(), "lossy quality uses a slider");
+                quality.Value = 72;
                 apply.PerformClick();
+                Require(applied?.Quality == 72, "slider saves the active compression quality");
                 Require(applied?.FileNamePattern == fileRule.Text, "filename rule is passed to settings");
                 await Task.Delay(140);
                 using (var screenshot = await WindowCapture.CaptureAsync(ui.Handle, CancellationToken.None))
@@ -182,7 +195,10 @@ internal static class Probe
                 report.Add("both enlarged window buttons hide preferences and allow reopening");
 
                 report.Add($"preferences rendered, font={UiFonts.Regular.Name}");
-                Require(UiFonts.Regular.Name.Contains("Pretendard", StringComparison.OrdinalIgnoreCase), "Pretendard resolved");
+                Require((UiFonts.Regular.Name is "Malgun Gothic" or "맑은 고딕") &&
+                    UiFonts.Regular.Style == FontStyle.Regular && UiFonts.Small.Style == FontStyle.Regular &&
+                    UiFonts.Regular.SizeInPoints == 11.25f && UiFonts.Small.SizeInPoints == 9.75f,
+                    "Malgun Gothic normal weight at 15 and 13 pixels");
                 report.Add(Native.PlayShutter() ? "Windows accepted shutter WAV playback" : "Windows could not play the shutter WAV");
                 report.Add("PASS");
             }
