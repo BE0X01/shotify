@@ -1,0 +1,44 @@
+# shotfy
+
+<img src="Assets/shotfy.png" alt="shotfy 아이콘" width="80">
+
+shotfy는 Windows 11용 트레이 캡처 앱입니다.
+
+## 설치
+
+[최신 릴리즈](https://github.com/BE0X01/Shotify/releases/latest)에서 Windows x64 설치 파일을 받으세요. 설치본에 .NET 런타임이 포함되어 있습니다. 설치 후 시작 메뉴의 **shotfy**를 실행하면 트레이에서 캡처와 환경설정을 열 수 있습니다.
+
+## 사용법
+
+| 기능 | 기본 단축키 | 동작 |
+| --- | --- | --- |
+| 전체화면 | PrtSc | 커서가 있는 모니터 한 대를 캡처 |
+| 활성 윈도우 | Alt + PrtSc | 활성 창의 모양을 유지하면서 캡처 |
+| 영역 | Ctrl + PrtSc | 드래그로 선택. Esc 또는 오른쪽 클릭으로 취소 |
+
+- **캡처**에서 카운트다운, 자동 저장, 클립보드 복사, 영역 배경 어둡게, 캡처 종류별 효과음을 설정합니다.
+- **윈도우**에서 투명·단색 배경과 그림자를 선택합니다.
+- **저장**에서 저장 폴더, PNG·JPG·WebP, 손실 압축 품질과 파일명 규칙을 설정합니다.
+- **단축키**에서 전역 단축키를 변경합니다. Windows 또는 다른 앱이 이미 쓰는 조합은 등록할 수 없습니다.
+- **일반**에서 로그인 시 자동 시작과 버전 정보를 확인합니다. 앱은 시작 시와 실행 중 12시간마다 최신 공개 릴리즈를 조회합니다. **업데이트 확인**으로 바로 조회하고 설치 파일은 릴리즈 페이지에서 받을 수 있습니다.
+
+### 파일명 규칙
+
+`Y%`는 4자리 연도입니다. `M%`·`D%`·`h%`·`m%`·`s%`는 2자리 월·일·시·분·초입니다. `n%`는 밀리초의 앞 두 자리입니다. 예를 들어 678ms는 `67`이 됩니다.
+
+`shotfy_Y%-M%-D%_h%-m%-s%_n%` → `shotfy_2026-12-13_09-04-02_67.png`
+
+확장자는 저장 형식에 맞춰 자동으로 붙습니다. 이름이 겹치면 `_01`, `_02`, `_03` 순으로 번호가 붙습니다.
+
+## 빌드
+
+Windows에서 .NET 10 SDK로 빌드할 수 있습니다. 설치 파일을 만들려면 [Inno Setup 6](https://jrsoftware.org/inno-setup/downloads)이 필요합니다.
+
+```powershell
+dotnet publish .\shotfy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o .\release\win-x64
+ISCC.exe /DAppVersion=1.0.0 .\installer\shotfy.iss
+```
+
+설치 파일은 `release\installer`에 생성됩니다. 직접 게시한 실행 파일을 옮길 때는 함께 생성된 `Assets` 폴더도 옮기세요. 사용자 설정은 `%LOCALAPPDATA%\shotfy\Settings.json`에 저장됩니다.
+
+소스 라이선스는 [MIT](LICENSE)입니다. Pretendard 글꼴은 [SIL Open Font License](Assets/Pretendard-OFL.txt)로 제공됩니다. 공식 설치본에 포함한 **iPhone Screenshot** 효과음의 출처와 사용 조건은 [Quick Sounds](https://quicksounds.com/sound/28324/iphone-screenshot)와 [Standard License](https://quicksounds.com/page/license-agreement)에서 확인할 수 있습니다. 소스에는 직접 합성한 기본 효과음이 포함되어 있습니다.

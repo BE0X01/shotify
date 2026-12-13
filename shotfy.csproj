@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>1.0.0</Version>
+    <EnableSourceLink>false</EnableSourceLink>
+    <AssemblyName>shotfy</AssemblyName>
+    <ApplicationIcon>Assets\shotfy.ico</ApplicationIcon>
+    <RootNamespace>Shotfy</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <ShutterInput Include="Assets\shutter.wav" Condition="'$(ShutterOverride)' == ''" />
+    <ShutterInput Include="$(ShutterOverride)" Condition="'$(ShutterOverride)' != ''" />
+    <EmbeddedResource Include="@(ShutterInput)" LogicalName="shotfy.shutter.wav" />
+    <None Update="Assets\*.wav" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <None Update="Assets\*.ico;Assets\*.png;Assets\*.ttf;Assets\*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>
