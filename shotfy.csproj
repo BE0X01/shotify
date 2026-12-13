@@ -4,17 +4,20 @@
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <EnableSourceLink>false</EnableSourceLink>
     <AssemblyName>shotfy</AssemblyName>
     <ApplicationIcon>Assets\shotfy.ico</ApplicationIcon>
     <RootNamespace>Shotfy</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
     <ShutterInput Include="Assets\shutter.wav" Condition="'$(ShutterOverride)' == ''" />
     <ShutterInput Include="$(ShutterOverride)" Condition="'$(ShutterOverride)' != ''" />

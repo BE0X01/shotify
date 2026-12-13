@@ -14,7 +14,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = 1000 };
     private readonly CancellationTokenSource updateLifetime = new();
     private readonly ToolStripMenuItem updateNotice = new("업데이트 있음") { Visible = false };
-    private Version? latestVersion;
+    private ReleaseInfo? latestRelease;
     private bool checkingUpdates;
     private string updateStatus = "확인 대기 중";
     private Settings settings;
@@ -33,8 +33,8 @@ internal sealed class TrayApp : ApplicationContext
         }
 
         menu.Font = UiFonts.Regular;
-        menu.ForeColor = SettingsWindow.ThemeInk;
-        menu.Renderer = SettingsWindow.CreateMenuRenderer();
+        menu.ForeColor = Color.FromArgb(20, 46, 59);
+        menu.Renderer = new ToolStripProfessionalRenderer(new TrayColors());
         menu.Items.Add("전체화면 캡처", null, (_, _) => BeginCapture(CaptureMode.Screen, lastTarget));
         menu.Items.Add("활성 윈도우 캡처", null, (_, _) => BeginCapture(CaptureMode.Window, lastTarget));
         menu.Items.Add("영역 캡처", null, (_, _) => BeginCapture(CaptureMode.Region, lastTarget));
@@ -50,7 +50,11 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("저장 폴더 열기", null, (_, _) => OpenFolder());
         menu.Items.Add("환경설정", null, (_, _) => ShowSettings());
-        updateNotice.Click += (_, _) => ShowSettings();
+        updateNotice.Click += (_, _) =>
+        {
+            ShowSettings();
+            preferences?.ShowGeneral();
+        };
         menu.Items.Add(updateNotice);
         updateTimer.Tick += (_, _) =>
         {
@@ -111,10 +115,10 @@ internal sealed class TrayApp : ApplicationContext
         {
             preferences = new SettingsWindow(settings, status, ApplySettings, EditingShortcut);
             preferences.UpdateRequested += () => _ = CheckUpdatesAsync();
-            preferences.SetUpdateStatus(latestVersion, updateStatus, checkingUpdates);
-            preferences.FormClosed += (_, _) => preferences = null;
+            preferences.SetUpdateStatus(latestRelease, updateStatus, checkingUpdates);
+            preferences.Closed += (_, _) => preferences = null;
         }
-        if (!preferences.Visible) preferences.Show();
+        if (!preferences.IsVisible) preferences.Show();
         preferences.Activate();
     }
 
@@ -123,12 +127,14 @@ internal sealed class TrayApp : ApplicationContext
         if (checkingUpdates || updateLifetime.IsCancellationRequested) return;
         var token = updateLifetime.Token;
         checkingUpdates = true;
-        preferences?.SetUpdateStatus(latestVersion, "확인 중…", true);
+        preferences?.SetUpdateStatus(latestRelease, "확인 중…", true);
         try
         {
-            latestVersion = await ReleaseUpdates.FetchAsync(token);
-            updateStatus = latestVersion is null ? "공개 릴리즈 없음" :
-                latestVersion > ReleaseUpdates.Current ? "업데이트 있음" : "최신 버전입니다";
+            latestRelease = await ReleaseUpdates.FetchAsync(token);
+            updateStatus = latestRelease is null ? "공개 릴리즈 없음" :
+                latestRelease.Version > ReleaseUpdates.Current
+                    ? latestRelease.Installer is null ? "업데이트 있음 · 설치 파일 등록 대기 중" : "업데이트 있음"
+                    : "최신 버전입니다";
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException
             or FormatException or InvalidOperationException or KeyNotFoundException)
@@ -141,8 +147,8 @@ internal sealed class TrayApp : ApplicationContext
             checkingUpdates = false;
             if (!token.IsCancellationRequested)
             {
-                updateNotice.Visible = latestVersion > ReleaseUpdates.Current;
-                preferences?.SetUpdateStatus(latestVersion, updateStatus, false);
+                updateNotice.Visible = latestRelease?.Version > ReleaseUpdates.Current;
+                preferences?.SetUpdateStatus(latestRelease, updateStatus, false);
             }
         }
     }
@@ -278,6 +284,14 @@ internal sealed class TrayApp : ApplicationContext
         hotkeys.Dispose();
         base.ExitThreadCore();
     }
+}
+
+internal sealed class TrayColors : ProfessionalColorTable
+{
+    public override Color ToolStripDropDownBackground => Color.FromArgb(252, 254, 255);
+    public override Color MenuBorder => Color.FromArgb(198, 219, 228);
+    public override Color MenuItemSelected => Color.FromArgb(225, 242, 248);
+    public override Color MenuItemBorder => MenuItemSelected;
 }
 
 internal sealed class Countdown : Form

@@ -17,6 +17,7 @@ internal static class Probe
             StartPosition = FormStartPosition.CenterScreen
         };
         var report = new List<string>();
+        SettingsWindow? ui = null;
         sample.Shown += async (_, _) =>
         {
             try
@@ -104,101 +105,103 @@ internal static class Probe
                 report.Add("shortcut registration, cross-window conflict and rollback verified");
 
                 Settings? applied = null;
-                using var ui = new SettingsWindow(settings with { Format = ImageType.Jpg }, "", (updated, _) => { applied = updated; return null; }, _ => { });
+                ui = new SettingsWindow(settings with { Format = ImageType.Jpg }, "", (updated, _) => { applied = updated; return null; }, _ => { });
                 ui.Show();
-                await Task.Delay(200);
-                using (var screenshot = await WindowCapture.CaptureAsync(ui.Handle, CancellationToken.None))
-                {
-                    screenshot.Save(Path.Combine(directory, "preferences.png"), ImageFormat.Png);
-                    var tones = new HashSet<int>();
-                    var text = new Rectangle(188 * ui.DeviceDpi / 96, 80 * ui.DeviceDpi / 96,
-                        212 * ui.DeviceDpi / 96, 20 * ui.DeviceDpi / 96);
-                    for (int y = text.Top; y < text.Bottom; y++)
-                    for (int x = text.Left; x < text.Right; x++)
-                        tones.Add(screenshot.GetPixel(x, y).ToArgb());
+                await Task.Delay(150);
+                var handle = new System.Windows.Interop.WindowInteropHelper(ui).Handle;
+                Require(ui.ActualWidth == 520, "WPF settings window is 520 DIPs wide");
+                Require(ui.FontSize == 12 && ui.UseLayoutRounding, "compact and DPI-aligned WPF typography");
+                Require(ui.FontFamily.Source == "Malgun Gothic", "settings font is Malgun Gothic");
+                await Snapshot("preferences.png");
 
-                    Require(tones.Count >= 12, $"smoothed preferences text ({tones.Count} colors)");
-                    report.Add($"antialiased preferences text verified ({tones.Count} colors)");
-                }
+                Click(ui.WindowTab);
+                Require(ui.PreviewBackground.Background is System.Windows.Media.DrawingBrush checker &&
+                    checker.TileMode == System.Windows.Media.TileMode.Tile, "transparency preview uses vector checkerboard tiles");
+                await Snapshot("preferences-window.png");
 
-                var windowButton = ui.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Button>())
-                    .First(button => button.Text == "윈도우");
-                windowButton.PerformClick();
-                await Task.Delay(140);
-                using (var screenshot = await WindowCapture.CaptureAsync(ui.Handle, CancellationToken.None))
-                    screenshot.Save(Path.Combine(directory, "preferences-window.png"), ImageFormat.Png);
-                var tabs = ui.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Button>()).ToArray();
-                tabs.First(button => button.Text == "캡처").PerformClick();
-                var dim = ui.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Panel>())
-                    .SelectMany(panel => panel.Controls.OfType<CheckBox>())
-                    .Single(box => box.Text.Contains("배경 어둡게"));
-                Require(dim.Checked, "existing dim behavior is the default");
-                dim.Checked = false;
-                ui.Controls.OfType<Button>().Single(button => button.Text == "저장").PerformClick();
+                Click(ui.CaptureTab);
+                Require(ui.DimRegion.IsChecked == true, "existing dim behavior is the default");
+                ui.DimRegion.IsChecked = false;
+                ui.ScreenSound.IsChecked = false;
+                ui.WindowSound.IsChecked = true;
+                ui.RegionSound.IsChecked = true;
+                Click(ui.SaveButton);
                 Require(applied?.DimRegionBackground == false, "dim preference passed through settings");
-                var captureChoices = dim.Parent!.Controls.OfType<CheckBox>().ToArray();
-                captureChoices.Single(box => box.Text == "전체화면 캡처").Checked = false;
-                captureChoices.Single(box => box.Text == "활성 윈도우 캡처").Checked = true;
-                captureChoices.Single(box => box.Text == "영역 캡처").Checked = true;
-                ui.Controls.OfType<Button>().Single(button => button.Text == "저장").PerformClick();
                 Require(applied != null && !applied.PlaysSound(CaptureMode.Screen) &&
                     applied.PlaysSound(CaptureMode.Window) && applied.PlaysSound(CaptureMode.Region),
                     "capture sound settings are independent");
-                Require(ReleaseUpdates.ParseTag("v1.0.2") > ReleaseUpdates.Current &&
-                    ReleaseUpdates.ParseTag("v1.0.1") == ReleaseUpdates.Current, "release version ordering");
+
                 bool checkedManually = false;
                 ui.UpdateRequested += () => checkedManually = true;
-                tabs.First(button => button.Text == "일반").PerformClick();
-                ui.SetUpdateStatus(ReleaseUpdates.ParseTag("v1.0.2"), "업데이트 있음", false);
-                ui.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Panel>())
-                    .SelectMany(panel => panel.Controls.OfType<Button>()).Single(button => button.Text == "업데이트 확인").PerformClick();
+                Click(ui.GeneralTab);
+                using var releaseJson = System.Text.Json.JsonDocument.Parse("""
+                    {"tag_name":"v1.0.3","assets":[
+                        {"name":"shotfy-setup-1.0.3-win-x64.exe","browser_download_url":"https://invalid.example/shotfy.exe"},
+                        {"name":"shotfy-setup-1.0.3-win-x64.exe","browser_download_url":"https://github.com/BE0X01/shotify/releases/download/v1.0.3/shotfy-setup-1.0.3-win-x64.exe"}]}
+                    """);
+                var latest = ReleaseUpdates.ParseRelease(releaseJson.RootElement);
+                Require(latest.Version > ReleaseUpdates.Current && latest.Installer?.Host == "github.com",
+                    "release installer follows only the GitHub project asset");
+                ui.SetUpdateStatus(latest, "업데이트 있음", false);
+                Require(ui.DownloadButton.IsVisible && ui.UpdateVersions.Text.Contains("1.0.3"), "new EXE download is visible");
+                Click(ui.CheckUpdateButton);
                 Require(checkedManually, "manual update check");
-                report.Add("sound settings, version comparison and manual update control verified");
+                await Snapshot("preferences-update.png");
 
-                tabs.First(button => button.Text == "저장").PerformClick();
-                var storage = ui.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Panel>())
-                    .Single(panel => panel.Controls.OfType<TextBox>().Any(box => box.AccessibleName == "파일명 규칙"));
-                var fileRule = storage.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "파일명 규칙");
-                var fileExample = storage.Controls.OfType<Label>().Single(label => label.AccessibleName == "파일명 미리보기");
-                var apply = ui.Controls.OfType<Button>().Single(button => button.Text == "저장");
-                fileRule.Text = "invalid/name";
-                apply.PerformClick();
+                Click(ui.StorageTab);
+                ui.FileNamePattern.Text = "invalid/name";
+                Click(ui.SaveButton);
                 Require(applied?.FileNamePattern == null, "invalid filename rule cannot be saved");
-                fileRule.Text = "shot_Y%-M%-D%_h%-m%-s%_n%";
-                Require(fileExample.Text.Contains("shot_") && fileExample.Text.EndsWith(".jpg") && !fileExample.Text.Contains('%'),
-                    "filename preview displays the expanded name");
-                var quality = storage.Controls.OfType<TrackBar>().Single();
-                Require(quality.Enabled && !storage.Controls.OfType<NumericUpDown>().Any(), "lossy quality uses a slider");
-                quality.Value = 72;
-                apply.PerformClick();
-                Require(applied?.Quality == 72, "slider saves the active compression quality");
-                Require(applied?.FileNamePattern == fileRule.Text, "filename rule is passed to settings");
-                await Task.Delay(140);
-                using (var screenshot = await WindowCapture.CaptureAsync(ui.Handle, CancellationToken.None))
-                    screenshot.Save(Path.Combine(directory, "preferences-storage.png"), ImageFormat.Png);
+                ui.FileNamePattern.Text = "shot_Y%-M%-D%_h%-m%-s%_n%";
+                Require(ui.FileNameExample.Text.Contains("shot_") && ui.FileNameExample.Text.EndsWith(".jpg") &&
+                    !ui.FileNameExample.Text.Contains('%'), "filename preview displays the expanded name");
+                Require(ui.Quality.IsEnabled, "JPG enables the quality slider");
+                ui.Quality.Value = 72;
+                Click(ui.SaveButton);
+                Require(applied?.Quality == 72 && applied.FileNamePattern == ui.FileNamePattern.Text, "quality and filename rule saved");
+                ui.FormatBox.SelectedIndex = (int)ImageType.WebP;
+                ui.Lossless.IsChecked = true;
+                Require(!ui.Quality.IsEnabled && ui.Quality.Foreground is System.Windows.Media.SolidColorBrush brush &&
+                    brush.Color == System.Windows.Media.Color.FromRgb(197, 203, 208), "lossless slider is light gray and disabled");
+                await Snapshot("preferences-storage.png");
 
-                tabs.First(button => button.Text == "단축키").PerformClick();
-                await Task.Delay(140);
-                using (var screenshot = await WindowCapture.CaptureAsync(ui.Handle, CancellationToken.None))
-                    screenshot.Save(Path.Combine(directory, "preferences-hotkeys.png"), ImageFormat.Png);
+                var scaled = new System.Windows.Media.Imaging.RenderTargetBitmap(650, 518, 120, 120,
+                    System.Windows.Media.PixelFormats.Pbgra32);
+                scaled.Render((System.Windows.Media.Visual)ui.Content);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(scaled));
+                using (var image = File.Create(Path.Combine(directory, "preferences-125dpi.png"))) encoder.Save(image);
 
-                foreach (string name in new[] { "최소화", "닫기" })
+                Click(ui.ShortcutsTab);
+                var presentation = System.Windows.PresentationSource.FromVisual(ui)!;
+                var key = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    presentation, Environment.TickCount, System.Windows.Input.Key.F8)
                 {
-                    var button = ui.Controls.OfType<Button>().Single(button => button.AccessibleName == name);
-                    Require(button.Width >= 46 * ui.DeviceDpi / 96 && button.Height >= 30 * ui.DeviceDpi / 96,
-                        $"larger {name} target");
-                    button.PerformClick();
-                    Require(!ui.Visible && !ui.IsDisposed, $"{name} hides preferences");
+                    RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent
+                };
+                ui.ScreenKey.RaiseEvent(key);
+                Click(ui.SaveButton);
+                Require(applied?.ScreenKey.Key == Keys.F8, "WPF keyboard capture persists shortcut");
+                foreach (var button in new[] { ui.MinimizeButton, ui.CloseButton })
+                {
+                    Require(button.ActualWidth >= 42, "larger window button hit target");
+                    Click(button);
+                    Require(!ui.IsVisible, "window button hides preferences");
                     ui.Show();
-                    Require(ui.Visible, $"preferences reopen after {name}");
+                    Require(ui.IsVisible, "preferences reopen after hiding");
                 }
-                report.Add("both enlarged window buttons hide preferences and allow reopening");
+                report.Add("WPF settings, checkerboard, settings persistence, disabled slider and direct installer lookup verified");
 
-                report.Add($"preferences rendered, font={UiFonts.Regular.Name}");
-                Require((UiFonts.Regular.Name is "Malgun Gothic" or "맑은 고딕") &&
-                    UiFonts.Regular.Style == FontStyle.Regular && UiFonts.Small.Style == FontStyle.Regular &&
-                    UiFonts.Regular.SizeInPoints == 11.25f && UiFonts.Small.SizeInPoints == 9.75f,
-                    "Malgun Gothic normal weight at 15 and 13 pixels");
+                async Task Snapshot(string name)
+                {
+                    await Task.Delay(140);
+                    using var screenshot = await WindowCapture.CaptureAsync(handle, CancellationToken.None);
+                    screenshot.Save(Path.Combine(directory, name), ImageFormat.Png);
+                }
+
+                static void Click(System.Windows.Controls.Button button) =>
+                    button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
                 report.Add(Native.PlayShutter() ? "Windows accepted shutter WAV playback" : "Windows could not play the shutter WAV");
                 report.Add("PASS");
             }
@@ -210,6 +213,7 @@ internal static class Probe
             finally
             {
                 File.WriteAllLines(Path.Combine(directory, "report.txt"), report);
+                ui?.Close();
                 sample.Close();
             }
         };

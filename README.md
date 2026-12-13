@@ -20,7 +20,7 @@ shotfy는 Windows 11용 트레이 캡처 앱입니다.
 - **윈도우**에서 투명·단색 배경과 그림자를 선택합니다.
 - **저장**에서 저장 폴더, PNG·JPG·WebP, 손실 압축 품질과 파일명 규칙을 설정합니다.
 - **단축키**에서 전역 단축키를 변경합니다. Windows 또는 다른 앱이 이미 쓰는 조합은 등록할 수 없습니다.
-- **일반**에서 로그인 시 자동 시작과 버전 정보를 확인합니다. 앱은 시작 시와 실행 중 12시간마다 최신 공개 릴리즈를 조회합니다. **업데이트 확인**으로 바로 조회하고 설치 파일은 릴리즈 페이지에서 받을 수 있습니다.
+- **일반**에서 로그인 시 자동 시작과 버전 정보를 확인합니다. 앱은 시작 시와 실행 중 12시간마다 최신 공개 릴리즈를 조회합니다. **업데이트 확인**으로 바로 조회하고 새 버전이 있으면 **최신 EXE 다운로드**로 설치 파일을 바로 받을 수 있습니다.
 
 ### 파일명 규칙
 
@@ -36,7 +36,7 @@ Windows에서 .NET 10 SDK로 빌드할 수 있습니다. 설치 파일을 만들
 
 ```powershell
 dotnet publish .\shotfy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o .\release\win-x64
-ISCC.exe /DAppVersion=1.0.1 .\installer\shotfy.iss
+ISCC.exe /DAppVersion=1.0.2 .\installer\shotfy.iss
 ```
 
 설치 파일은 `release\installer`에 생성됩니다. 직접 게시한 실행 파일을 옮길 때는 함께 생성된 `Assets` 폴더도 옮기세요. 사용자 설정은 `%LOCALAPPDATA%\shotfy\Settings.json`에 저장됩니다.
