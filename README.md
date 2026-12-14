@@ -22,6 +22,21 @@ shotfy는 Windows 11용 트레이 캡처 앱입니다.
 - **단축키**에서 전역 단축키를 변경합니다. Windows 또는 다른 앱이 이미 쓰는 조합은 등록할 수 없습니다.
 - **일반**에서 로그인 시 자동 시작, 창을 닫을 때 트레이로 숨기기, 버전 정보를 확인합니다. 앱은 시작 시와 실행 중 12시간마다 최신 공개 릴리즈를 조회합니다. **업데이트 확인**으로 바로 조회하고 새 버전이 있으면 **최신 EXE 다운로드**로 설치 파일을 바로 받을 수 있습니다.
 
+### 캡처 후 편집
+
+**캡처 → 캡처 후 편집기 열기**를 켜면 캡처 직후 편집기가 열립니다. 편집기에서 저장할 때 파일을 쓰고, **클립보드에 자동 복사**를 켰다면 편집한 이미지도 복사합니다.
+
+- 펜과 사각형 테두리는 검정·빨강·파랑·흰색, 무지개 칩의 사용자 지정 색상, 2~16픽셀 굵기 설정을 공유합니다.
+- 형광펜은 노란색 직사각형으로 표시하며, 굵기 슬라이더로 높이를 조절합니다.
+- **크롭**에서 8개 손잡이로 크기를 조절하거나 가운데를 드래그해 위치를 옮긴 뒤 **크롭 적용**을 누릅니다.
+
+| 단축키 | 동작 |
+| --- | --- |
+| Ctrl + Z | 실행 취소 |
+| Ctrl + Y 또는 Ctrl + Shift + Z | 다시 실행 |
+| Ctrl + S | 설정한 폴더에 저장 |
+| Ctrl + Shift + S | 저장할 폴더 선택 |
+
 ### 파일명 규칙
 
 `Y%`는 4자리 연도입니다. `M%`·`D%`·`h%`·`m%`·`s%`는 2자리 월·일·시·분·초입니다. `n%`는 밀리초의 앞 두 자리입니다. 예를 들어 678ms는 `67`이 됩니다.
@@ -65,7 +80,7 @@ Windows에서 .NET 10 SDK로 빌드할 수 있습니다. 설치 파일을 만들
 
 ```powershell
 dotnet publish .\shotfy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o .\release\win-x64
-ISCC.exe /DAppVersion=1.0.3 .\installer\shotfy.iss
+ISCC.exe /DAppVersion=1.0.4 .\installer\shotfy.iss
 ```
 
 설치 파일은 `release\installer`에 생성됩니다. 직접 게시한 실행 파일을 옮길 때는 함께 생성된 `Assets` 폴더도 옮기세요. 사용자 설정은 `%LOCALAPPDATA%\shotfy\Settings.json`에 저장됩니다.

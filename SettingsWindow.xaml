@@ -390,6 +390,7 @@
                         </DockPanel>
                         <CheckBox x:Name="AutoCopy" Content="클립보드에 자동 복사"/>
                         <CheckBox x:Name="AutoSave" Content="파일로 자동 저장"/>
+                        <CheckBox x:Name="OpenEditor" Content="캡처 후 편집기 열기"/>
                         <CheckBox x:Name="DimRegion" Content="영역 선택 중 바깥 배경 어둡게"/>
                         <TextBlock Text="캡처 시 사운드 재생" Margin="{StaticResource SectionMargin}"/>
                         <StackPanel Orientation="Horizontal">

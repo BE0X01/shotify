@@ -1,6 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
+using SkiaSharp;
 
 namespace Shotfy;
 
@@ -84,6 +85,7 @@ internal static class Probe
                 }
 
                 TestFileName(transparent, directory, report);
+                await TestEditor(directory, report);
                 using var screen = DesktopCapture.Capture(SystemInformation.VirtualScreen);
                 Require(screen.Size == SystemInformation.VirtualScreen.Size, "virtual desktop dimensions");
                 report.Add($"desktop capture {screen.Size}, monitors={Screen.AllScreens.Length}, DPI={sample.DeviceDpi}");
@@ -138,12 +140,15 @@ internal static class Probe
                 ui.DelayBox.IsDropDownOpen = false;
                 await Snapshot("preferences-capture.png");
                 Require(ui.DimRegion.IsChecked == true, "existing dim behavior is the default");
+                Require(ui.OpenEditor.IsChecked == false, "editor is off by default");
+                ui.OpenEditor.IsChecked = true;
                 ui.DimRegion.IsChecked = false;
                 ui.ScreenSound.IsChecked = false;
                 ui.WindowSound.IsChecked = true;
                 ui.RegionSound.IsChecked = true;
                 Click(ui.SaveButton);
                 Require(applied?.DimRegionBackground == false, "dim preference passed through settings");
+                Require(applied?.OpenEditorAfterCapture == true, "capture editor preference saved");
                 Require(applied != null && !applied.PlaysSound(CaptureMode.Screen) &&
                     applied.PlaysSound(CaptureMode.Window) && applied.PlaysSound(CaptureMode.Region),
                     "capture sound settings are independent");
@@ -152,15 +157,15 @@ internal static class Probe
                 ui.UpdateRequested += () => checkedManually = true;
                 Click(ui.GeneralTab);
                 using var releaseJson = System.Text.Json.JsonDocument.Parse("""
-                    {"tag_name":"v1.0.4","assets":[
-                        {"name":"shotfy-setup-1.0.4-win-x64.exe","browser_download_url":"https://invalid.example/shotfy.exe"},
-                        {"name":"shotfy-setup-1.0.4-win-x64.exe","browser_download_url":"https://github.com/BE0X01/shotify/releases/download/v1.0.4/shotfy-setup-1.0.4-win-x64.exe"}]}
+                    {"tag_name":"v1.0.5","assets":[
+                        {"name":"shotfy-setup-1.0.5-win-x64.exe","browser_download_url":"https://invalid.example/shotfy.exe"},
+                        {"name":"shotfy-setup-1.0.5-win-x64.exe","browser_download_url":"https://github.com/BE0X01/shotify/releases/download/v1.0.5/shotfy-setup-1.0.5-win-x64.exe"}]}
                     """);
                 var latest = ReleaseUpdates.ParseRelease(releaseJson.RootElement);
                 Require(latest.Version > ReleaseUpdates.Current && latest.Installer?.Host == "github.com",
                     "release installer follows only the GitHub project asset");
                 ui.SetUpdateStatus(latest, "업데이트 있음", false);
-                Require(ui.DownloadButton.IsVisible && ui.UpdateVersions.Text.Contains("1.0.4"), "new EXE download is visible");
+                Require(ui.DownloadButton.IsVisible && ui.UpdateVersions.Text.Contains("1.0.5"), "new EXE download is visible");
                 Click(ui.CheckUpdateButton);
                 Require(checkedManually, "manual update check");
                 await Snapshot("preferences-update.png");
@@ -263,6 +268,95 @@ internal static class Probe
             }
         };
         Application.Run(sample);
+    }
+
+    private static async Task TestEditor(string directory, List<string> report)
+    {
+        using var source = new Bitmap(400, 240, PixelFormat.Format32bppPArgb);
+        using (var graphics = Graphics.FromImage(source))
+        {
+            graphics.Clear(Color.Transparent);
+            graphics.FillRectangle(Brushes.White, 4, 4, 392, 232);
+            graphics.FillRectangle(Brushes.Black, 20, 80, 150, 8);
+        }
+        using var document = new CaptureDocument(source);
+        document.AddStroke(EditorTool.Pen, [new(20, 30), new(160, 30)], SKColors.Red, 4);
+        document.AddStroke(EditorTool.Rectangle, [new(20, 125), new(160, 180)], SKColors.Blue, 6);
+        document.AddStroke(EditorTool.Highlighter, [new(25, 81), new(160, 81)], SKColors.Red, 8);
+        using (var drawn = document.Render())
+        {
+            Require(drawn.GetPixel(40, 30) == SKColors.Red, "freehand stroke inherits selected color");
+            Require(drawn.GetPixel(70, 125) == SKColors.Blue && drawn.GetPixel(70, 150) == SKColors.White,
+                "rectangle uses a colored border and no fill");
+            var yellow = drawn.GetPixel(40, 74);
+            Require(yellow.Red == 255 && yellow.Green > yellow.Blue && drawn.GetPixel(40, 82) == SKColors.Black,
+                "yellow rectangular highlighter darkens white and preserves black using multiply");
+            Require(drawn.GetPixel(0, 0).Alpha == 0, "the editor preserves untouched alpha");
+            using var exported = CaptureDocument.Export(drawn);
+            Require(exported.GetPixel(0, 0).A == 0 && exported.GetPixel(40, 30).ToArgb() == Color.Red.ToArgb(),
+                "editor bitmap export preserves pixels and alpha");
+        }
+
+        var origin = new System.Windows.Rect(20, 20, 120, 100);
+        var delta = new System.Windows.Vector(5, 8);
+        var expected = new[]
+        {
+            new System.Windows.Rect(25, 28, 115, 92), new System.Windows.Rect(20, 28, 120, 92),
+            new System.Windows.Rect(20, 28, 125, 92), new System.Windows.Rect(20, 20, 125, 100),
+            new System.Windows.Rect(20, 20, 125, 108), new System.Windows.Rect(20, 20, 120, 108),
+            new System.Windows.Rect(25, 20, 115, 108), new System.Windows.Rect(25, 20, 115, 100),
+            new System.Windows.Rect(25, 28, 120, 100)
+        };
+        for (int i = 0; i < expected.Length; i++)
+            Require(CaptureEditor.AdjustCrop(origin, (CaptureEditor.CropHandle)(i + 1), delta, source.Width, source.Height)
+                == expected[i], $"crop handle {i + 1}");
+        Require(CaptureEditor.AdjustCrop(origin, CaptureEditor.CropHandle.Move, new(900, 900), source.Width, source.Height)
+            == new System.Windows.Rect(280, 140, 120, 100), "crop movement clamps to the image");
+        document.ApplyCrop(new SKRectI(8, 15, 208, 115));
+        using (var cropped = document.Render())
+            Require(cropped.Width == 200 && cropped.Height == 100 && cropped.GetPixel(32, 15) == SKColors.Red,
+                "crop preserves and offsets earlier edits");
+        document.Undo();
+        using (var undone = document.Render())
+            Require(undone.Width == 400 && document.CanRedo, "undo restores pre-crop image");
+        document.Redo();
+        using (var redone = document.Render())
+            Require(redone.Width == 200, "redo reapplies crop");
+        document.Undo();
+        document.AddStroke(EditorTool.Pen, [new(360, 200)], SKColors.Black, 2);
+        Require(!document.CanRedo, "new edits invalidate redo history");
+        report.Add("editor pen, unfilled rectangle, multiply highlight, alpha, eight crop handles, move, and undo/redo verified");
+
+        var edited = Path.Combine(directory, "editor");
+        var settings = new Settings
+        {
+            SaveFolder = edited, Format = ImageType.Png, AutoCopy = false,
+            AutoSave = false, OpenEditorAfterCapture = true
+        };
+        var editor = new CaptureEditor(source, DateTimeOffset.Now, () => settings);
+        try
+        {
+            editor.Show();
+            await Task.Delay(170);
+            Require(!Directory.Exists(edited), "opening the editor does not create a capture file");
+            Require(editor.PenTool.IsChecked == true && editor.BlackChip.IsChecked == true &&
+                editor.StrokeSize.Minimum == 2 && editor.StrokeSize.Maximum == 16, "editor defaults and discrete stroke range");
+            editor.CropTool.IsChecked = true;
+            Require(editor.Overlay.Children.Count == 10 && editor.ApplyCropButton.IsVisible,
+                "crop exposes eight handles, shading, outline and apply button");
+            editor.ApplyCropButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Require(editor.UndoButton.IsEnabled && editor.PixelSurface.Width == 336, "applying crop changes the rendered dimensions");
+            editor.UndoButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Require(editor.RedoButton.IsEnabled && editor.PixelSurface.Width == 400, "editor undo restores dimensions");
+            editor.RedoButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            editor.SaveButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            for (int i = 0; i < 60 && !editor.SaveButton.IsEnabled; i++) await Task.Delay(50);
+            Require(editor.Status.Text.StartsWith("저장했습니다."), $"manual save status: {editor.Status.Text}");
+            using var saved = new Bitmap(Directory.GetFiles(edited, "*.png").Single());
+            Require(saved.Width == 336 && saved.Height == 202, "editor delivers the cropped PNG to the configured folder");
+            report.Add("WPF editor opens without autosaving, applies crop, restores and reapplies it, and manually saves edited PNG");
+        }
+        finally { editor.Close(); }
     }
 
     private static void TestFileName(Bitmap screenshot, string directory, List<string> report)

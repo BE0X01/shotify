@@ -19,6 +19,7 @@ internal sealed class TrayApp : ApplicationContext
     private string updateStatus = "확인 대기 중";
     private Settings settings;
     private SettingsWindow? preferences;
+    private readonly HashSet<CaptureEditor> editors = new();
     private CancellationTokenSource? currentCapture;
     private nint lastTarget;
     private bool exiting;
@@ -208,7 +209,7 @@ internal sealed class TrayApp : ApplicationContext
         try
         {
             Settings snapshot = settings;
-            if (!snapshot.AutoSave && !snapshot.AutoCopy)
+            if (!snapshot.AutoSave && !snapshot.AutoCopy && !snapshot.OpenEditorAfterCapture)
             {
                 Notify("환경설정에서 자동 저장 또는 클립보드 복사를 켜세요.", error: true);
                 return;
@@ -227,6 +228,22 @@ internal sealed class TrayApp : ApplicationContext
             cancellation.Token.ThrowIfCancellationRequested();
 
             if (snapshot.PlaysSound(mode)) Native.PlayShutter();
+
+            if (snapshot.OpenEditorAfterCapture)
+            {
+                var editor = new CaptureEditor(bitmap, capturedAt, () => settings);
+                editors.Add(editor);
+                editor.Closed += (_, _) => editors.Remove(editor);
+                try { editor.Show(); }
+                catch
+                {
+                    editors.Remove(editor);
+                    editor.Close();
+                    throw;
+                }
+                editor.Activate();
+                return;
+            }
 
             var errors = new List<string>();
             if (snapshot.AutoCopy)
@@ -289,6 +306,7 @@ internal sealed class TrayApp : ApplicationContext
         updateLifetime.Cancel();
         updateLifetime.Dispose();
         preferences?.CloseForExit();
+        foreach (var editor in editors.ToArray()) editor.Close();
         tray.Visible = false;
         tray.Dispose();
         icon.Dispose();

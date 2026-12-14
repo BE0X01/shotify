@@ -55,6 +55,7 @@ internal partial class SettingsWindow : Window
         UpdateDelay(settings.Delay);
         AutoCopy.IsChecked = settings.AutoCopy;
         AutoSave.IsChecked = settings.AutoSave;
+        OpenEditor.IsChecked = settings.OpenEditorAfterCapture;
         DimRegion.IsChecked = settings.DimRegionBackground;
         ScreenSound.IsChecked = settings.PlayScreenSound;
         WindowSound.IsChecked = settings.PlayWindowSound;
@@ -289,6 +290,7 @@ internal partial class SettingsWindow : Window
             PlayWindowSound = WindowSound.IsChecked == true,
             PlayRegionSound = RegionSound.IsChecked == true,
             AutoSave = AutoSave.IsChecked == true,
+            OpenEditorAfterCapture = OpenEditor.IsChecked == true,
             DimRegionBackground = DimRegion.IsChecked == true,
             AutoCopy = AutoCopy.IsChecked == true,
             SaveFolder = Folder.Text.Trim(),

@@ -1,0 +1,167 @@
+<Window x:Class="Shotfy.CaptureEditor" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+    Title="Shotfy 편집기" Width="894" Height="610" MinWidth="560" MinHeight="360"
+    WindowStartupLocation="CenterScreen" WindowStyle="None" Background="White"
+    FontFamily="Malgun Gothic" FontSize="12" Foreground="#142E3B"
+    UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display"
+    PreviewKeyDown="EditorKeyDown">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Ink" Color="#142E3B"/>
+        <SolidColorBrush x:Key="Muted" Color="#446472"/>
+        <SolidColorBrush x:Key="Border" Color="#CBDDE4"/>
+        <SolidColorBrush x:Key="Primary" Color="#076C90"/>
+        <SolidColorBrush x:Key="Hover" Color="#E1F2F8"/>
+        <CornerRadius x:Key="Radius">6</CornerRadius>
+        <Thickness x:Key="ToolGap">0,0,5,4</Thickness>
+        <LinearGradientBrush x:Key="Rainbow" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#E94450" Offset="0"/>
+            <GradientStop Color="#E4AF27" Offset=".25"/>
+            <GradientStop Color="#31A66C" Offset=".48"/>
+            <GradientStop Color="#188BCD" Offset=".7"/>
+            <GradientStop Color="#9A52BC" Offset="1"/>
+        </LinearGradientBrush>
+        <DrawingBrush x:Key="Checkerboard" TileMode="Tile" Viewbox="0,0,16,16" ViewboxUnits="Absolute"
+            Viewport="0,0,16,16" ViewportUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="White" Geometry="M0,0 H16 V16 H0 Z"/>
+                    <GeometryDrawing Brush="#DDDDDD" Geometry="M0,0 H8 V8 H0 Z M8,8 H16 V16 H8 Z"/>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="9,4"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{StaticResource Border}"
+                            CornerRadius="{StaticResource Radius}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource Hover}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Primary}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="RadioButton" x:Key="Tool">
+            <Setter Property="Margin" Value="{StaticResource ToolGap}"/>
+            <Setter Property="Padding" Value="9,4"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Surface" Background="White" BorderBrush="{StaticResource Border}" BorderThickness="1"
+                            CornerRadius="{StaticResource Radius}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource Hover}"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Primary}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Primary}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="RadioButton" x:Key="Chip" BasedOn="{StaticResource Tool}">
+            <Setter Property="Width" Value="27"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="3"/>
+        </Style>
+    </Window.Resources>
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="7"/>
+    </shell:WindowChrome.WindowChrome>
+    <Border BorderBrush="{StaticResource Border}" BorderThickness="1">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="13,6"
+                Background="White" MouseLeftButtonDown="DragTitle">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Width="34" Padding="0" Margin="0,0,5,0" AutomationProperties.Name="최소화" Click="MinimizeClick">
+                            <Path Data="M0,0 H11" Stroke="{StaticResource Ink}" StrokeThickness="1.4"/>
+                        </Button>
+                        <Button Width="34" Padding="0" AutomationProperties.Name="닫기" Click="CloseClick">
+                            <Path Data="M0,0 L9,9 M9,0 L0,9" Stroke="{StaticResource Ink}" StrokeThickness="1.4"/>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Text="Shotfy 편집기" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/>
+                </DockPanel>
+            </Border>
+            <WrapPanel DockPanel.Dock="Top" Margin="12,8,9,2">
+                <RadioButton x:Name="PenTool" Content="펜" GroupName="Tool" Tag="Pen" Checked="SelectTool" Style="{StaticResource Tool}"/>
+                <RadioButton x:Name="RectangleTool" Content="사각형" GroupName="Tool" Tag="Rectangle" Checked="SelectTool" Style="{StaticResource Tool}"/>
+                <RadioButton x:Name="HighlightTool" Content="형광펜" GroupName="Tool" Tag="Highlighter" Checked="SelectTool" Style="{StaticResource Tool}"/>
+                <RadioButton x:Name="CropTool" Content="크롭" GroupName="Tool" Tag="Crop" Checked="SelectTool" Style="{StaticResource Tool}"/>
+                <Button x:Name="ApplyCropButton" Margin="{StaticResource ToolGap}" Content="크롭 적용" Click="ApplyCrop" Visibility="Collapsed"/>
+                <Separator Margin="4,3,7,7" Width="1" Background="{StaticResource Border}"/>
+                <RadioButton x:Name="BlackChip" GroupName="Color" Tag="#191919" ToolTip="검정" AutomationProperties.Name="검정" Checked="SelectColor" Style="{StaticResource Chip}">
+                    <Border Width="15" Height="15" CornerRadius="4" Background="#191919"/>
+                </RadioButton>
+                <RadioButton GroupName="Color" Tag="#DF3443" ToolTip="빨강" AutomationProperties.Name="빨강" Checked="SelectColor" Style="{StaticResource Chip}">
+                    <Border Width="15" Height="15" CornerRadius="4" Background="#DF3443"/>
+                </RadioButton>
+                <RadioButton GroupName="Color" Tag="#1779D1" ToolTip="파랑" AutomationProperties.Name="파랑" Checked="SelectColor" Style="{StaticResource Chip}">
+                    <Border Width="15" Height="15" CornerRadius="4" Background="#1779D1"/>
+                </RadioButton>
+                <RadioButton GroupName="Color" Tag="#FFFFFF" ToolTip="흰색" AutomationProperties.Name="흰색" Checked="SelectColor" Style="{StaticResource Chip}">
+                    <Border Width="15" Height="15" CornerRadius="4" Background="White" BorderBrush="{StaticResource Border}" BorderThickness="1"/>
+                </RadioButton>
+                <RadioButton x:Name="CustomChip" GroupName="Color" ToolTip="사용자 지정 색상" AutomationProperties.Name="사용자 지정 색상" Click="ChooseColor" Style="{StaticResource Chip}">
+                    <Border Width="15" Height="15" CornerRadius="4" Background="{StaticResource Rainbow}">
+                        <Ellipse x:Name="CustomSwatch" Width="8" Height="8" Stroke="White" StrokeThickness="1" Visibility="Collapsed"/>
+                    </Border>
+                </RadioButton>
+                <StackPanel Orientation="Horizontal" Margin="6,0,10,4">
+                    <TextBlock Text="굵기" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="StrokeSize" Minimum="2" Maximum="16" Value="4" TickFrequency="2" IsSnapToTickEnabled="True"
+                        Width="81" VerticalAlignment="Center" AutomationProperties.Name="굵기"/>
+                    <TextBlock Text="{Binding Value, ElementName=StrokeSize, StringFormat={}{0:0}}" Width="19" TextAlignment="Right" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button x:Name="UndoButton" Content="실행 취소" ToolTip="Ctrl+Z" Margin="{StaticResource ToolGap}" Click="UndoClick"/>
+                <Button x:Name="RedoButton" Content="다시 실행" ToolTip="Ctrl+Y" Margin="{StaticResource ToolGap}" Click="RedoClick"/>
+            </WrapPanel>
+            <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" Padding="12,7">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="SaveAsButton" Content="다른 폴더에 저장" ToolTip="Ctrl+Shift+S" Click="SaveAsClick" Margin="0,0,7,0"/>
+                        <Button x:Name="SaveButton" Content="저장" ToolTip="Ctrl+S" Click="SaveClick" Background="{StaticResource Primary}" Foreground="White"/>
+                    </StackPanel>
+                    <TextBlock x:Name="Status" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,9,0" Foreground="{StaticResource Muted}"/>
+                </DockPanel>
+            </Border>
+            <Border Background="#EFF3F5" Padding="15" ClipToBounds="True">
+                <Viewbox x:Name="ImageFit" Stretch="Uniform" StretchDirection="DownOnly" SizeChanged="ImageFitChanged">
+                    <Grid x:Name="PixelSurface" ClipToBounds="True" Background="{StaticResource Checkerboard}">
+                        <Image x:Name="PreviewImage" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Canvas x:Name="Overlay" Background="Transparent" MouseLeftButtonDown="PreviewDown"
+                            MouseMove="PreviewMove" MouseLeftButtonUp="PreviewUp" LostMouseCapture="PreviewLostCapture"/>
+                    </Grid>
+                </Viewbox>
+            </Border>
+        </DockPanel>
+    </Border>
+</Window>

@@ -43,6 +43,7 @@ internal sealed record Settings
     };
     private const string StartupKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
+    public bool OpenEditorAfterCapture { get; init; }
     public bool AutoSave { get; init; } = true;
     public bool DimRegionBackground { get; init; } = true;
     public bool AutoCopy { get; init; } = true;
