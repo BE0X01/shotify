@@ -91,9 +91,15 @@ internal sealed record Settings
     {
         if (!Exists) return new Settings();
         var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), JsonOptions) ?? new Settings();
-        return settings.FileNamePatternVersion == 0 && settings.FileNamePattern is { } legacy
-            ? settings with { FileNamePattern = ConvertLegacyNaming(legacy) }
+        return settings.FileNamePatternVersion < 2 && settings.FileNamePattern is { } legacy
+            ? settings with { FileNamePattern = UpgradeFileNamePattern(legacy, settings.FileNamePatternVersion), FileNamePatternVersion = 2 }
             : settings;
+    }
+
+    internal static string UpgradeFileNamePattern(string pattern, int version)
+    {
+        if (version == 0) pattern = ConvertLegacyNaming(pattern);
+        return version < 2 ? pattern.Replace("n%", "ss%").Replace("N%", "u%") : pattern;
     }
 
     internal static string ConvertLegacyNaming(string pattern) =>
@@ -112,7 +118,7 @@ internal sealed record Settings
     {
         Directory.CreateDirectory(DirectoryPath);
         var temporary = FilePath + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(this with { FileNamePatternVersion = 1 }, JsonOptions));
+        File.WriteAllText(temporary, JsonSerializer.Serialize(this with { FileNamePatternVersion = 2 }, JsonOptions));
         File.Move(temporary, FilePath, overwrite: true);
     }
 

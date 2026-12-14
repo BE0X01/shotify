@@ -157,15 +157,15 @@ internal static class Probe
                 ui.UpdateRequested += () => checkedManually = true;
                 Click(ui.GeneralTab);
                 using var releaseJson = System.Text.Json.JsonDocument.Parse("""
-                    {"tag_name":"v1.0.5","assets":[
-                        {"name":"shotfy-setup-1.0.5-win-x64.exe","browser_download_url":"https://invalid.example/shotfy.exe"},
-                        {"name":"shotfy-setup-1.0.5-win-x64.exe","browser_download_url":"https://github.com/BE0X01/shotify/releases/download/v1.0.5/shotfy-setup-1.0.5-win-x64.exe"}]}
+                    {"tag_name":"v1.0.6","assets":[
+                        {"name":"shotfy-setup-1.0.6-win-x64.exe","browser_download_url":"https://invalid.example/shotfy.exe"},
+                        {"name":"shotfy-setup-1.0.6-win-x64.exe","browser_download_url":"https://github.com/BE0X01/shotify/releases/download/v1.0.6/shotfy-setup-1.0.6-win-x64.exe"}]}
                     """);
                 var latest = ReleaseUpdates.ParseRelease(releaseJson.RootElement);
                 Require(latest.Version > ReleaseUpdates.Current && latest.Installer?.Host == "github.com",
                     "release installer follows only the GitHub project asset");
                 ui.SetUpdateStatus(latest, "업데이트 있음", false);
-                Require(ui.DownloadButton.IsVisible && ui.UpdateVersions.Text.Contains("1.0.5"), "new EXE download is visible");
+                Require(ui.DownloadButton.IsVisible && ui.UpdateVersions.Text.Contains("1.0.6"), "new EXE download is visible");
                 Click(ui.CheckUpdateButton);
                 Require(checkedManually, "manual update check");
                 await Snapshot("preferences-update.png");
@@ -174,8 +174,8 @@ internal static class Probe
                 ui.FileNamePattern.Text = "invalid/name";
                 Click(ui.SaveButton);
                 Require(applied?.FileNamePattern == null, "invalid filename rule cannot be saved");
-                ui.FileNamePattern.Text = "shot_Y%-M%-D%_h%-m%-s%_n%";
-                Require(ui.FileNameExample.Text.Contains("shot_") && ui.FileNameExample.Text.EndsWith(".jpg") &&
+                ui.FileNamePattern.Text = "shot_Y%-M%-D%_h%-m%-s%_ss%_n%";
+                Require(ui.FileNameExample.Text.Contains("shot_") && ui.FileNameExample.Text.EndsWith("_00.jpg") &&
                     !ui.FileNameExample.Text.Contains('%'), "filename preview displays the expanded name");
                 Require(ui.Quality.IsEnabled, "JPG enables the quality slider");
                 ui.Quality.Value = 72;
@@ -334,6 +334,8 @@ internal static class Probe
             AutoSave = false, OpenEditorAfterCapture = true
         };
         var editor = new CaptureEditor(source, DateTimeOffset.Now, () => settings);
+        bool closed = false;
+        editor.Closed += (_, _) => closed = true;
         try
         {
             editor.Show();
@@ -342,29 +344,45 @@ internal static class Probe
             Require(editor.PenTool.IsChecked == true && editor.BlackChip.IsChecked == true &&
                 editor.StrokeSize.Minimum == 2 && editor.StrokeSize.Maximum == 16, "editor defaults and discrete stroke range");
             editor.CropTool.IsChecked = true;
-            Require(editor.Overlay.Children.Count == 10 && editor.ApplyCropButton.IsVisible,
-                "crop exposes eight handles, shading, outline and apply button");
+            await Task.Delay(80);
+            Require(editor.Overlay.Children.Count == 10 && editor.ApplyCropButton.IsVisible && editor.CancelCropButton.IsVisible,
+                "crop exposes eight handles and both actions");
+            var cropOutline = (System.Windows.FrameworkElement)editor.Overlay.Children[1];
+            Require(cropOutline.Width == 400 && cropOutline.Height == 240, "initial crop is the whole image");
+            var imageBottom = editor.PixelSurface.TranslatePoint(new System.Windows.Point(200, 240), editor.CropActionLayer);
+            Require(Math.Abs(editor.CropActionPosition.X + editor.CropActions.ActualWidth / 2 - imageBottom.X) < 1 &&
+                editor.CropActionPosition.Y > imageBottom.Y &&
+                editor.CropActionPosition.Y + editor.CropActions.ActualHeight <= editor.CropActionLayer.ActualHeight,
+                "crop actions are centered below the selection and visible");
+            editor.CancelCropButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Require(!editor.CropActions.IsVisible && !editor.UndoButton.IsEnabled, "cancel exits crop without an edit");
+            editor.CropTool.IsChecked = true;
             editor.ApplyCropButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-            Require(editor.UndoButton.IsEnabled && editor.PixelSurface.Width == 336, "applying crop changes the rendered dimensions");
-            editor.UndoButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-            Require(editor.RedoButton.IsEnabled && editor.PixelSurface.Width == 400, "editor undo restores dimensions");
-            editor.RedoButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Require(!editor.CropActions.IsVisible && !editor.UndoButton.IsEnabled, "full-image crop leaves history unchanged");
+            var validSettings = settings;
+            settings = settings with { FileNamePattern = "invalid/name" };
             editor.SaveButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             for (int i = 0; i < 60 && !editor.SaveButton.IsEnabled; i++) await Task.Delay(50);
-            Require(editor.Status.Text.StartsWith("저장했습니다."), $"manual save status: {editor.Status.Text}");
+            Require(!closed && editor.Status.Text.StartsWith("저장 실패"), "failed save keeps editor open");
+            settings = validSettings;
+            editor.SaveButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            for (int i = 0; i < 60 && !closed; i++) await Task.Delay(50);
+            Require(closed, $"successful manual save closes editor: {editor.Status.Text}");
             using var saved = new Bitmap(Directory.GetFiles(edited, "*.png").Single());
-            Require(saved.Width == 336 && saved.Height == 202, "editor delivers the cropped PNG to the configured folder");
-            report.Add("WPF editor opens without autosaving, applies crop, restores and reapplies it, and manually saves edited PNG");
+            Require(saved.Width == 400 && saved.Height == 240, "editor saves the PNG to the configured folder");
+            report.Add("WPF crop starts at image bounds, places actions below, cancels without edits, and closes only on successful save");
         }
-        finally { editor.Close(); }
+        finally { if (!closed) editor.Close(); }
     }
 
     private static void TestFileName(Bitmap screenshot, string directory, List<string> report)
     {
         var time = new DateTimeOffset(2026, 1, 2, 3, 4, 5, 678, TimeSpan.FromHours(9));
-        const string pattern = "캡처_Y%-M%-D%_h%-m%-s%_n%";
+        const string pattern = "캡처_Y%-YY%-M%-D%_h%-m%-s%_ss%_u%";
         string name = CaptureOutput.GetFileName(pattern, ImageType.Png, time);
-        Require(name == "캡처_2026-01-02_03-04-05_67.png", $"all filename tokens: {name}");
+        Require(name == $"캡처_2026-26-01-02_03-04-05_67_{time.ToUnixTimeSeconds()}.png", $"filename tokens: {name}");
+        Require(Settings.UpgradeFileNamePattern("YY%_n%_N%", 1) == "YY%_ss%_u%" &&
+            Settings.UpgradeFileNamePattern("YY%_n%", 2) == "YY%_n%", "only earlier rules are migrated");
         Require(CaptureOutput.GetFileName(null, ImageType.Jpg, time) == "shotfy_2026-01-02_03-04-05_67.jpg",
             "legacy automatic filename");
         foreach (string invalid in new[] { "parent/shot", "CON.YYYY%", "shot." })
@@ -384,7 +402,14 @@ internal static class Probe
         Require(File.Exists(first) && Path.GetFileName(first) == name, "save to the expanded filename");
         Require(File.Exists(second) && Path.GetFileName(second) == Path.GetFileNameWithoutExtension(name) + "_01.png",
             "duplicate filename suffix");
-        report.Add($"filename tokens, validation, default and duplicate suffix verified: {name}");
+        var numbered = settings with { FileNamePattern = "n%-shot_n%-YY%" };
+        for (int i = 0; i < 3; i++)
+        {
+            string path = CaptureOutput.Save(screenshot, numbered, time);
+            Require(File.Exists(path) && Path.GetFileName(path) == $"{i:D2}-shot_{i:D2}-26.png",
+                "sequence increments in place without an extra suffix");
+        }
+        report.Add("filename tokens, migration, collision suffix and in-place sequence 00/01/02 verified");
     }
 
     private static void TestRegion(Bitmap desktop, List<string> report)

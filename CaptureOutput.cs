@@ -38,11 +38,11 @@ internal static class CaptureOutput
         return target;
     }
 
-    public static string GetFileName(string? pattern, ImageType format, DateTimeOffset capturedAt)
+    public static string GetFileName(string? pattern, ImageType format, DateTimeOffset capturedAt, int sequence = 0)
     {
         var culture = CultureInfo.InvariantCulture;
-        pattern = string.IsNullOrWhiteSpace(pattern) ? "shotfy_Y%-M%-D%_h%-m%-s%_n%" : pattern;
-        string stem = Regex.Replace(pattern, "YY%|Y%|M%|D%|h%|m%|s%|n%|N%", token => token.Value switch
+        pattern = string.IsNullOrWhiteSpace(pattern) ? "shotfy_Y%-M%-D%_h%-m%-s%_ss%" : pattern;
+        string stem = Regex.Replace(pattern, "YY%|Y%|M%|D%|h%|m%|ss%|s%|n%|[uN]%", token => token.Value switch
         {
             "Y%" => capturedAt.ToString("yyyy", culture),
             "M%" => capturedAt.ToString("MM", culture),
@@ -50,9 +50,10 @@ internal static class CaptureOutput
             "h%" => capturedAt.ToString("HH", culture),
             "m%" => capturedAt.ToString("mm", culture),
             "s%" => capturedAt.ToString("ss", culture),
-            "n%" => (capturedAt.Millisecond / 10).ToString("D2", culture),
+            "ss%" => (capturedAt.Millisecond / 10).ToString("D2", culture),
+            "n%" => sequence.ToString("D2", culture),
             "YY%" => capturedAt.ToString("yy", culture),
-            "N%" => capturedAt.ToUnixTimeSeconds().ToString(culture),
+            "u%" or "N%" => capturedAt.ToUnixTimeSeconds().ToString(culture),
             _ => token.Value
         });
 
@@ -75,6 +76,7 @@ internal static class CaptureOutput
         string fileName = GetFileName(settings.FileNamePattern, settings.Format, capturedAt);
         string stem = Path.GetFileNameWithoutExtension(fileName);
         string extension = Path.GetExtension(fileName);
+        bool useSequence = settings.FileNamePattern?.Contains("n%", StringComparison.Ordinal) == true;
         Directory.CreateDirectory(settings.SaveFolder);
         string temporary = Path.Combine(settings.SaveFolder, $".shotfy_{Guid.NewGuid():N}.tmp");
         try
@@ -103,8 +105,10 @@ internal static class CaptureOutput
 
             for (int suffix = 0; ; suffix++)
             {
-                string name = suffix == 0 ? stem : $"{stem}_{suffix.ToString("D2", CultureInfo.InvariantCulture)}";
-                string path = Path.Combine(settings.SaveFolder, name + extension);
+                string name = suffix == 0 ? fileName : useSequence
+                    ? GetFileName(settings.FileNamePattern, settings.Format, capturedAt, suffix)
+                    : $"{stem}_{suffix.ToString("D2", CultureInfo.InvariantCulture)}{extension}";
+                string path = Path.Combine(settings.SaveFolder, name);
                 try { File.Move(temporary, path); return path; }
                 catch (IOException) when (File.Exists(path)) { }
             }

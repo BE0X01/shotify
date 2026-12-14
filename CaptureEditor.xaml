@@ -116,7 +116,6 @@
                 <RadioButton x:Name="RectangleTool" Content="사각형" GroupName="Tool" Tag="Rectangle" Checked="SelectTool" Style="{StaticResource Tool}"/>
                 <RadioButton x:Name="HighlightTool" Content="형광펜" GroupName="Tool" Tag="Highlighter" Checked="SelectTool" Style="{StaticResource Tool}"/>
                 <RadioButton x:Name="CropTool" Content="크롭" GroupName="Tool" Tag="Crop" Checked="SelectTool" Style="{StaticResource Tool}"/>
-                <Button x:Name="ApplyCropButton" Margin="{StaticResource ToolGap}" Content="크롭 적용" Click="ApplyCrop" Visibility="Collapsed"/>
                 <Separator Margin="4,3,7,7" Width="1" Background="{StaticResource Border}"/>
                 <RadioButton x:Name="BlackChip" GroupName="Color" Tag="#191919" ToolTip="검정" AutomationProperties.Name="검정" Checked="SelectColor" Style="{StaticResource Chip}">
                     <Border Width="15" Height="15" CornerRadius="4" Background="#191919"/>
@@ -154,13 +153,25 @@
                 </DockPanel>
             </Border>
             <Border Background="#EFF3F5" Padding="15" ClipToBounds="True">
-                <Viewbox x:Name="ImageFit" Stretch="Uniform" StretchDirection="DownOnly" SizeChanged="ImageFitChanged">
-                    <Grid x:Name="PixelSurface" ClipToBounds="True" Background="{StaticResource Checkerboard}">
-                        <Image x:Name="PreviewImage" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <Canvas x:Name="Overlay" Background="Transparent" MouseLeftButtonDown="PreviewDown"
-                            MouseMove="PreviewMove" MouseLeftButtonUp="PreviewUp" LostMouseCapture="PreviewLostCapture"/>
-                    </Grid>
-                </Viewbox>
+                <Grid>
+                    <Viewbox x:Name="ImageFit" Stretch="Uniform" StretchDirection="DownOnly" SizeChanged="ImageFitChanged">
+                        <Grid x:Name="PixelSurface" ClipToBounds="True" Background="{StaticResource Checkerboard}">
+                            <Image x:Name="PreviewImage" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <Canvas x:Name="Overlay" Background="Transparent" MouseLeftButtonDown="PreviewDown"
+                                MouseMove="PreviewMove" MouseLeftButtonUp="PreviewUp" LostMouseCapture="PreviewLostCapture"/>
+                        </Grid>
+                    </Viewbox>
+                    <Canvas x:Name="CropActionLayer" LayoutUpdated="CropLayoutUpdated">
+                        <StackPanel x:Name="CropActions" Orientation="Horizontal" Visibility="Collapsed">
+                            <StackPanel.RenderTransform>
+                                <TranslateTransform x:Name="CropActionPosition"/>
+                            </StackPanel.RenderTransform>
+                            <Button x:Name="CancelCropButton" Content="크롭 취소" Click="CancelCrop" Margin="0,0,6,0"/>
+                            <Button x:Name="ApplyCropButton" Content="크롭 적용" Click="ApplyCrop"
+                                Background="{StaticResource Primary}" Foreground="White"/>
+                        </StackPanel>
+                    </Canvas>
+                </Grid>
             </Border>
         </DockPanel>
     </Border>

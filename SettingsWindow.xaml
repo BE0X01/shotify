@@ -440,14 +440,16 @@
                         </DockPanel>
                         <TextBlock Style="{StaticResource Hint}" Margin="{StaticResource GapXs}">
                             <Run Text="확장자는 저장 형식에 따라 붙습니다.  "/>
-                            <Run Text="예시 규칙  YY%M%D%_h%m%s%" FontWeight="SemiBold"/>
+                            <Run Text="예시 규칙  YY%M%D%_h%m%s%_n%" FontWeight="SemiBold"/>
                         </TextBlock>
                         <TextBlock Style="{StaticResource Hint}" Margin="{StaticResource GapSm}">
-                            <Run Text="Y% 연도 4자리 · YY% 연도 뒤 두 자리 · M% 월 · D% 일"/>
+                            <Run Text="Y% 연도 4자리 · YY% 연도 2자리 · M% 월 · D% 일"/>
                             <LineBreak/>
-                            <Run Text="h% 시 · m% 분 · s% 초 · n% 밀리초 앞 두 자리"/>
+                            <Run Text="h% 시 · m% 분 · s% 초 · ss% 밀리초"/>
                             <LineBreak/>
-                            <Run Text="월·일·시·분·초는 두 자리입니다. 678ms는 67로 표시됩니다."/>
+                            <Run Text="n% 번호 · u% 유닉스 시간"/>
+                            <LineBreak/>
+                            <Run Text="번호는 00부터 시작하며 이름이 겹치면 1씩 증가합니다."/>
                         </TextBlock>
                         <DockPanel Margin="{StaticResource GapSm}" MinHeight="{StaticResource ControlHeight}">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">

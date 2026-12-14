@@ -25,6 +25,8 @@ internal partial class CaptureEditor : Window
 {
     private const double HandleSize = 8;
     private const double HandleHitSize = 10;
+    private const double CropActionGap = 8;
+    private const double CropActionSpace = 40;
     private static readonly Brush CropShade = new SolidColorBrush(Color.FromArgb(135, 16, 24, 32));
     private static readonly Brush CropOutline = new SolidColorBrush(Color.FromRgb(31, 125, 160));
     private readonly CaptureDocument document;
@@ -99,7 +101,6 @@ internal partial class CaptureEditor : Window
         if (rendered is null) return;
         CancelGesture();
         cropArea = tool == EditorTool.Crop ? InitialCrop() : null;
-        ApplyCropButton.Visibility = tool == EditorTool.Crop ? Visibility.Visible : Visibility.Collapsed;
         DrawOverlay();
     }
 
@@ -227,11 +228,7 @@ internal partial class CaptureEditor : Window
         else points.Add(next);
     }
 
-    private Rect InitialCrop()
-    {
-        double x = Math.Floor(rendered.Width * .08), y = Math.Floor(rendered.Height * .08);
-        return new Rect(x, y, rendered.Width - 2 * x, rendered.Height - 2 * y);
-    }
+    private Rect InitialCrop() => new(0, 0, rendered.Width, rendered.Height);
 
     internal static Rect AdjustCrop(Rect origin, CropHandle handle, Vector delta, double width, double height)
     {
@@ -295,10 +292,23 @@ internal partial class CaptureEditor : Window
         if (rendered is not null) DrawOverlay();
     }
 
+    private void CropLayoutUpdated(object? sender, EventArgs e) => PositionCropActions();
+
+    private void PositionCropActions()
+    {
+        if (cropArea is not Rect area || !CropActions.IsVisible || CropActions.ActualWidth == 0) return;
+        var anchor = PixelSurface.TranslatePoint(new Point(area.Left + area.Width / 2, area.Bottom), CropActionLayer);
+        CropActionPosition.X = Math.Clamp(anchor.X - CropActions.ActualWidth / 2, 0,
+            Math.Max(0, CropActionLayer.ActualWidth - CropActions.ActualWidth));
+        CropActionPosition.Y = anchor.Y + CropActionGap;
+    }
+
     private void DrawOverlay()
     {
         Overlay.Children.Clear();
         strokePreview = null;
+        CropActions.Visibility = cropArea.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        ImageFit.Margin = new Thickness(0, 0, 0, cropArea.HasValue ? CropActionSpace : 0);
         if (cropArea is Rect area)
         {
             var target = new RectangleGeometry(area);
@@ -312,7 +322,12 @@ internal partial class CaptureEditor : Window
             AddBox(area, null, CropOutline, 1 / Scale);
             double size = HandleSize / Scale;
             foreach (var (_, center) in Handles(area))
-                AddBox(new Rect(center.X - size / 2, center.Y - size / 2, size, size), Brushes.White, CropOutline, 1 / Scale);
+            {
+                double x = Math.Clamp(center.X - size / 2, 0, Math.Max(0, rendered.Width - size));
+                double y = Math.Clamp(center.Y - size / 2, 0, Math.Max(0, rendered.Height - size));
+                AddBox(new Rect(x, y, size, size), Brushes.White, CropOutline, 1 / Scale);
+            }
+            PositionCropActions();
             return;
         }
 
@@ -378,6 +393,8 @@ internal partial class CaptureEditor : Window
     private static Rect ToRect(SKRect rect) => new(rect.Left, rect.Top, rect.Width, rect.Height);
     private static SolidColorBrush Ink(SKColor ink) => new(Color.FromArgb(ink.Alpha, ink.Red, ink.Green, ink.Blue));
 
+    private void CancelCrop(object sender, RoutedEventArgs e) => PenTool.IsChecked = true;
+
     private void ApplyCrop(object sender, RoutedEventArgs e)
     {
         CancelGesture();
@@ -424,14 +441,20 @@ internal partial class CaptureEditor : Window
             DrawOverlay();
             Status.Text = "저장 중…";
             using var bitmap = CaptureDocument.Export(rendered);
-            var file = await Task.Run(() => CaptureOutput.Save(bitmap, settings, capturedAt));
-            string status = $"저장했습니다. {System.IO.Path.GetFileName(file)}";
+            await Task.Run(() => CaptureOutput.Save(bitmap, settings, capturedAt));
+            string? clipboardError = null;
             if (settings.AutoCopy)
             {
                 try { CaptureOutput.Copy(bitmap); }
-                catch (Exception ex) { status = $"파일 저장 완료. 클립보드 복사 실패 · {ex.Message}"; }
+                catch (Exception ex) { clipboardError = ex.Message; }
             }
-            if (!closed) Status.Text = status;
+            if (!closed)
+            {
+                Close();
+                if (clipboardError is not null)
+                    System.Windows.MessageBox.Show($"파일은 저장했지만 클립보드 복사에 실패했습니다.\n{clipboardError}",
+                        "Shotfy", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {
