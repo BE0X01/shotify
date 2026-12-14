@@ -20,6 +20,7 @@ internal static class Program
             return;
         }
 
+        CaptureNotifications.SetAppId();
         using var app = new TrayApp(args.Contains("--tray"));
         Application.Run(app);
     }

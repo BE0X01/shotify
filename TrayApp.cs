@@ -21,6 +21,7 @@ internal sealed class TrayApp : ApplicationContext
     private SettingsWindow? preferences;
     private CancellationTokenSource? currentCapture;
     private nint lastTarget;
+    private bool exiting;
     private string status = "";
 
     public TrayApp(bool startInTray)
@@ -32,9 +33,10 @@ internal sealed class TrayApp : ApplicationContext
             status = "설정을 읽을 수 없어 기본 설정으로 시작했습니다.";
         }
 
-        menu.Font = UiFonts.Regular;
+        menu.Font = UiFonts.Small;
         menu.ForeColor = Color.FromArgb(20, 46, 59);
         menu.Renderer = new ToolStripProfessionalRenderer(new TrayColors());
+        menu.ShowImageMargin = false;
         menu.Items.Add("전체화면 캡처", null, (_, _) => BeginCapture(CaptureMode.Screen, lastTarget));
         menu.Items.Add("활성 윈도우 캡처", null, (_, _) => BeginCapture(CaptureMode.Window, lastTarget));
         menu.Items.Add("영역 캡처", null, (_, _) => BeginCapture(CaptureMode.Region, lastTarget));
@@ -66,7 +68,10 @@ internal sealed class TrayApp : ApplicationContext
         menu.Opening += (_, _) => UpdateDelayMenu();
 
         tray = new NotifyIcon { Icon = icon, Text = "shotfy", ContextMenuStrip = menu, Visible = true };
-        tray.DoubleClick += (_, _) => ShowSettings();
+        tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) ShowSettings();
+        };
         lastTarget = Native.ResolveCaptureTarget(Native.GetForegroundWindow(), 0);
         foregroundChanged = (_, _, window, _, _, _, _) =>
         {
@@ -116,7 +121,11 @@ internal sealed class TrayApp : ApplicationContext
             preferences = new SettingsWindow(settings, status, ApplySettings, EditingShortcut);
             preferences.UpdateRequested += () => _ = CheckUpdatesAsync();
             preferences.SetUpdateStatus(latestRelease, updateStatus, checkingUpdates);
-            preferences.Closed += (_, _) => preferences = null;
+            preferences.Closed += (_, _) =>
+            {
+                preferences = null;
+                if (!exiting) ExitThread();
+            };
         }
         if (!preferences.IsVisible) preferences.Show();
         preferences.Activate();
@@ -249,7 +258,7 @@ internal sealed class TrayApp : ApplicationContext
                 throw new InvalidOperationException("캡처할 수 있는 창이 없습니다.");
             using var raw = await WindowCapture.CaptureAsync(window, token);
             Color background = settings.SolidBackground ? settings.BackgroundColor : Color.Transparent;
-            return CaptureOutput.ComposeWindow(raw, background, settings.Shadow);
+            return CaptureOutput.ComposeWindow(raw, background, settings.EffectiveShadow);
         }
 
         Native.DwmFlush();
@@ -265,18 +274,21 @@ internal sealed class TrayApp : ApplicationContext
 
     private void Notify(string message, bool error)
     {
-        tray.ShowBalloonTip(3500, "shotfy", message, error ? ToolTipIcon.Warning : ToolTipIcon.None);
+        if (!CaptureNotifications.TryShow(message, error))
+            tray.ShowBalloonTip(3500, "Shotfy", message, error ? ToolTipIcon.Warning : ToolTipIcon.None);
     }
 
     protected override void ExitThreadCore()
     {
+        if (exiting) return;
+        exiting = true;
         currentCapture?.Cancel();
         if (foregroundHook != 0) Native.UnhookWinEvent(foregroundHook);
         GC.KeepAlive(foregroundChanged);
         updateTimer.Dispose();
         updateLifetime.Cancel();
         updateLifetime.Dispose();
-        preferences?.Close();
+        preferences?.CloseForExit();
         tray.Visible = false;
         tray.Dispose();
         icon.Dispose();

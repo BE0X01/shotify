@@ -12,15 +12,15 @@ shotfy는 Windows 11용 트레이 캡처 앱입니다.
 
 | 기능 | 기본 단축키 | 동작 |
 | --- | --- | --- |
-| 전체화면 | PrtSc | 커서가 있는 모니터 한 대를 캡처 |
-| 활성 윈도우 | Alt + PrtSc | 활성 창의 모양을 유지하면서 캡처 |
-| 영역 | Ctrl + PrtSc | 드래그로 선택. Esc 또는 오른쪽 클릭으로 취소 |
+| 전체화면 | Alt + Shift + 1 | 커서가 있는 모니터 한 대를 캡처 |
+| 활성 윈도우 | Alt + Shift + 2 | 활성 창의 모양을 유지하면서 캡처 |
+| 영역 | Alt + Shift + 3 | 드래그로 선택. Esc 또는 오른쪽 클릭으로 취소 |
 
 - **캡처**에서 카운트다운, 자동 저장, 클립보드 복사, 영역 배경 어둡게, 캡처 종류별 효과음을 설정합니다.
 - **윈도우**에서 투명·단색 배경과 그림자를 선택합니다.
-- **저장**에서 저장 폴더, PNG·JPG·WebP, 손실 압축 품질과 파일명 규칙을 설정합니다.
+- **저장**에서 저장 폴더, JPG·PNG·WebP, 압축 품질과 파일명 규칙을 설정합니다. **무손실**을 켜면 PNG와 WebP를 무손실로 저장하고 JPG는 품질 100으로 저장합니다.
 - **단축키**에서 전역 단축키를 변경합니다. Windows 또는 다른 앱이 이미 쓰는 조합은 등록할 수 없습니다.
-- **일반**에서 로그인 시 자동 시작과 버전 정보를 확인합니다. 앱은 시작 시와 실행 중 12시간마다 최신 공개 릴리즈를 조회합니다. **업데이트 확인**으로 바로 조회하고 새 버전이 있으면 **최신 EXE 다운로드**로 설치 파일을 바로 받을 수 있습니다.
+- **일반**에서 로그인 시 자동 시작, 창을 닫을 때 트레이로 숨기기, 버전 정보를 확인합니다. 앱은 시작 시와 실행 중 12시간마다 최신 공개 릴리즈를 조회합니다. **업데이트 확인**으로 바로 조회하고 새 버전이 있으면 **최신 EXE 다운로드**로 설치 파일을 바로 받을 수 있습니다.
 
 ### 파일명 규칙
 
@@ -65,7 +65,7 @@ Windows에서 .NET 10 SDK로 빌드할 수 있습니다. 설치 파일을 만들
 
 ```powershell
 dotnet publish .\shotfy.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o .\release\win-x64
-ISCC.exe /DAppVersion=1.0.2 .\installer\shotfy.iss
+ISCC.exe /DAppVersion=1.0.3 .\installer\shotfy.iss
 ```
 
 설치 파일은 `release\installer`에 생성됩니다. 직접 게시한 실행 파일을 옮길 때는 함께 생성된 `Assets` 폴더도 옮기세요. 사용자 설정은 `%LOCALAPPDATA%\shotfy\Settings.json`에 저장됩니다.

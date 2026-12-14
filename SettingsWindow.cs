@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Forms.Integration;
 using System.Windows.Input;
@@ -22,6 +24,9 @@ internal partial class SettingsWindow : Window
     private readonly Dictionary<WpfTextBox, Shortcut> shortcuts = new();
     private System.Drawing.Color backgroundColor;
     private Uri? downloadUri;
+    private readonly DispatcherTimer feedbackTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private bool hideToTrayOnClose;
+    private bool exiting;
     private bool initialized;
 
     public event Action? UpdateRequested;
@@ -31,6 +36,12 @@ internal partial class SettingsWindow : Window
         this.save = save;
         this.editingShortcut = editingShortcut;
         InitializeComponent();
+        feedbackTimer.Tick += (_, _) =>
+        {
+            feedbackTimer.Stop();
+            ShowFeedback("", false);
+        };
+        Closed += (_, _) => feedbackTimer.Stop();
         ElementHost.EnableModelessKeyboardInterop(this);
         Icon = LoadImage("shotfy.ico");
         BrandIcon.Source = LoadImage("shotfy.png");
@@ -39,6 +50,7 @@ internal partial class SettingsWindow : Window
         pages = [GeneralPage, CapturePage, WindowPage, StoragePage, ShortcutsPage];
         Startup.IsChecked = Settings.StartsWithWindows();
         Notifications.IsChecked = settings.Notify;
+        HideToTray.IsChecked = hideToTrayOnClose = settings.HideToTrayOnClose;
         DelayBox.ItemsSource = new[] { "즉시", "3초", "5초", "10초" };
         UpdateDelay(settings.Delay);
         AutoCopy.IsChecked = settings.AutoCopy;
@@ -49,15 +61,16 @@ internal partial class SettingsWindow : Window
         RegionSound.IsChecked = settings.PlayRegionSound;
 
         backgroundColor = settings.BackgroundColor;
-        BackgroundBox.ItemsSource = new[] { "투명", "단색" };
-        BackgroundBox.SelectedIndex = settings.SolidBackground ? 1 : 0;
+        TransparentBackground.IsChecked = !settings.SolidBackground;
+        SolidBackground.IsChecked = settings.SolidBackground;
         Shadow.IsChecked = settings.Shadow;
         Folder.Text = settings.SaveFolder;
         FileNamePattern.Text = settings.FileNamePattern ?? "";
-        FormatBox.ItemsSource = new[] { "PNG", "JPG", "WebP" };
-        FormatBox.SelectedIndex = (int)settings.Format;
+        JpgFormat.IsChecked = settings.Format == ImageType.Jpg;
+        WebPFormat.IsChecked = settings.Format == ImageType.WebP;
+        PngFormat.IsChecked = settings.Format == ImageType.Png;
         Quality.Value = Math.Clamp(settings.Quality, 1, 100);
-        Lossless.IsChecked = settings.WebPLossless;
+        Lossless.IsChecked = settings.Lossless;
         InitializeShortcut(ScreenKey, settings.ScreenKey);
         InitializeShortcut(WindowKey, settings.WindowKey);
         InitializeShortcut(RegionKey, settings.RegionKey);
@@ -106,6 +119,28 @@ internal partial class SettingsWindow : Window
     }
 
     private void HideClick(object sender, RoutedEventArgs e) => Hide();
+
+    private void CloseClick(object sender, RoutedEventArgs e)
+    {
+        if (hideToTrayOnClose) Hide();
+        else Close();
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!exiting && hideToTrayOnClose)
+        {
+            e.Cancel = true;
+            Dispatcher.BeginInvoke(new Action(Hide));
+        }
+        base.OnClosing(e);
+    }
+
+    public void CloseForExit()
+    {
+        exiting = true;
+        Close();
+    }
     private void CheckUpdate(object sender, RoutedEventArgs e) => UpdateRequested?.Invoke();
 
     private void DownloadUpdate(object sender, RoutedEventArgs e)
@@ -144,29 +179,40 @@ internal partial class SettingsWindow : Window
     private void UpdatePreview(object sender, RoutedEventArgs e)
     {
         if (!initialized) return;
-        bool solid = BackgroundBox.SelectedIndex == 1;
+        bool solid = SolidBackground.IsChecked == true;
         ColorButton.IsEnabled = solid;
+        Shadow.IsEnabled = !solid;
+        ColorSwatch.Background = new SolidColorBrush(WpfColor.FromRgb(backgroundColor.R, backgroundColor.G, backgroundColor.B));
+        ColorSwatch.ToolTip = $"#{backgroundColor.R:X2}{backgroundColor.G:X2}{backgroundColor.B:X2}";
         PreviewBackground.Background = solid
-            ? new SolidColorBrush(WpfColor.FromRgb(backgroundColor.R, backgroundColor.G, backgroundColor.B))
+            ? ColorSwatch.Background
             : (WpfBrush)FindResource("Checkerboard");
-        PreviewCard.Effect = Shadow.IsChecked == true
-            ? new System.Windows.Media.Effects.DropShadowEffect { ShadowDepth = 4, BlurRadius = 15, Opacity = .24 }
+        PreviewCard.Effect = !solid && Shadow.IsChecked == true
+            ? (System.Windows.Media.Effects.Effect)FindResource("PreviewShadow")
             : null;
     }
+
+    private ImageType SelectedFormat => JpgFormat.IsChecked == true ? ImageType.Jpg :
+        WebPFormat.IsChecked == true ? ImageType.WebP : ImageType.Png;
 
     private void UpdateFormat(object sender, RoutedEventArgs e)
     {
         if (!initialized) return;
-        var format = (ImageType)FormatBox.SelectedIndex;
-        Lossless.IsEnabled = format == ImageType.WebP;
-        Quality.IsEnabled = format == ImageType.Jpg || (Lossless.IsEnabled && Lossless.IsChecked != true);
+        Quality.IsEnabled = SelectedFormat != ImageType.Png && Lossless.IsChecked != true;
         QualityValue.Foreground = Quality.IsEnabled ? (WpfBrush)FindResource("Muted") : Quality.Foreground;
         UpdateFileName(this, e);
+        UpdateQualityValue();
     }
 
     private void ShowQuality(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (initialized) QualityValue.Text = $"{(int)e.NewValue}%";
+        if (initialized) UpdateQualityValue();
+    }
+
+    private void UpdateQualityValue()
+    {
+        QualityValue.Text = Quality.IsEnabled ? $"{(int)Quality.Value}%" :
+            SelectedFormat == ImageType.Jpg ? "100%" : "—";
     }
 
     private void UpdateFileName(object sender, RoutedEventArgs e)
@@ -174,8 +220,8 @@ internal partial class SettingsWindow : Window
         if (!initialized) return;
         try
         {
-            string sample = CaptureOutput.GetFileName(FileNamePattern.Text, (ImageType)FormatBox.SelectedIndex, DateTimeOffset.Now);
-            FileNameExample.Text = $"미리보기  {sample}";
+            string sample = CaptureOutput.GetFileName(FileNamePattern.Text, SelectedFormat, DateTimeOffset.Now);
+            FileNameExample.Text = sample;
             FileNameExample.ToolTip = sample;
             FileNameExample.Foreground = (WpfBrush)FindResource("Muted");
         }
@@ -183,7 +229,7 @@ internal partial class SettingsWindow : Window
         {
             FileNameExample.Text = ex.Message;
             FileNameExample.ToolTip = null;
-            FileNameExample.Foreground = System.Windows.Media.Brushes.Firebrick;
+            FileNameExample.Foreground = (WpfBrush)FindResource("HintError");
         }
     }
 
@@ -225,7 +271,7 @@ internal partial class SettingsWindow : Window
         }
         try
         {
-            CaptureOutput.GetFileName(FileNamePattern.Text, (ImageType)FormatBox.SelectedIndex, DateTimeOffset.Now);
+            CaptureOutput.GetFileName(FileNamePattern.Text, SelectedFormat, DateTimeOffset.Now);
         }
         catch (FormatException ex)
         {
@@ -238,6 +284,7 @@ internal partial class SettingsWindow : Window
         var updated = new Settings
         {
             Notify = Notifications.IsChecked == true,
+            HideToTrayOnClose = HideToTray.IsChecked == true,
             PlayScreenSound = ScreenSound.IsChecked == true,
             PlayWindowSound = WindowSound.IsChecked == true,
             PlayRegionSound = RegionSound.IsChecked == true,
@@ -246,11 +293,11 @@ internal partial class SettingsWindow : Window
             AutoCopy = AutoCopy.IsChecked == true,
             SaveFolder = Folder.Text.Trim(),
             FileNamePattern = string.IsNullOrWhiteSpace(FileNamePattern.Text) ? null : FileNamePattern.Text,
-            Format = (ImageType)FormatBox.SelectedIndex,
+            Format = SelectedFormat,
             Quality = (int)Quality.Value,
-            WebPLossless = Lossless.IsChecked == true,
+            Lossless = Lossless.IsChecked == true,
             Delay = Delays[DelayBox.SelectedIndex],
-            SolidBackground = BackgroundBox.SelectedIndex == 1,
+            SolidBackground = SolidBackground.IsChecked == true,
             Background = System.Drawing.ColorTranslator.ToHtml(backgroundColor),
             Shadow = Shadow.IsChecked == true,
             ScreenKey = shortcuts[ScreenKey],
@@ -258,13 +305,22 @@ internal partial class SettingsWindow : Window
             RegionKey = shortcuts[RegionKey]
         };
         string? error = save(updated, Startup.IsChecked == true);
-        ShowFeedback(error ?? "설정을 저장했습니다.", error is not null);
+        if (error is not null)
+        {
+            ShowFeedback(error, true);
+            return;
+        }
+
+        hideToTrayOnClose = updated.HideToTrayOnClose;
+        ShowFeedback("설정을 저장했습니다.", false);
+        feedbackTimer.Start();
     }
 
     private void ShowFeedback(string message, bool error)
     {
+        feedbackTimer.Stop();
         Feedback.Text = message;
-        Feedback.Foreground = error ? System.Windows.Media.Brushes.Firebrick : (WpfBrush)FindResource("Accent");
+        Feedback.Foreground = error ? (WpfBrush)FindResource("HintError") : (WpfBrush)FindResource("Accent");
         Feedback.ToolTip = message;
     }
 }

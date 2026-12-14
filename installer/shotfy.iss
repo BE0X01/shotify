@@ -40,7 +40,7 @@ Source: "{#PayloadDir}\shotfy.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\shotfy"; Filename: "{app}\shotfy.exe"; WorkingDir: "{app}"
+Name: "{autoprograms}\shotfy"; Filename: "{app}\shotfy.exe"; WorkingDir: "{app}"; AppUserModelID: "BE0X01.Shotfy"; IconFilename: "{app}\Assets\shotfy.ico"
 
 [Run]
 Filename: "{app}\shotfy.exe"; Description: "shotfy 실행"; Flags: nowait postinstall skipifsilent

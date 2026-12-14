@@ -23,7 +23,12 @@ internal readonly record struct Shortcut(uint Modifiers, Keys Key)
         ((Modifiers & 2) != 0 ? "Ctrl + " : "") +
         ((Modifiers & 1) != 0 ? "Alt + " : "") +
         ((Modifiers & 4) != 0 ? "Shift + " : "") +
-        (Key == Keys.PrintScreen ? "PrtSc" : Key.ToString());
+        (Key switch
+        {
+            Keys.PrintScreen => "PrtSc",
+            >= Keys.D0 and <= Keys.D9 => ((int)Key - (int)Keys.D0).ToString(),
+            _ => Key.ToString()
+        });
 }
 
 internal sealed record Settings
@@ -58,16 +63,19 @@ internal sealed record Settings
     };
     public ImageType Format { get; init; } = ImageType.Png;
     public int Quality { get; init; } = 90;
-    public bool WebPLossless { get; init; } = true;
+    [JsonPropertyName("WebPLossless")]
+    public bool Lossless { get; init; } = true;
+    public bool HideToTrayOnClose { get; init; } = true;
     public int Delay { get; init; }
     public bool SolidBackground { get; init; }
     public string Background { get; init; } = "#FFFFFF";
     public bool Shadow { get; init; }
     public bool Notify { get; init; } = true;
-    public Shortcut ScreenKey { get; init; } = new(0, Keys.PrintScreen);
-    public Shortcut WindowKey { get; init; } = new(1, Keys.PrintScreen);
-    public Shortcut RegionKey { get; init; } = new(2, Keys.PrintScreen);
+    public Shortcut ScreenKey { get; init; } = new(5, Keys.D1);
+    public Shortcut WindowKey { get; init; } = new(5, Keys.D2);
+    public Shortcut RegionKey { get; init; } = new(5, Keys.D3);
 
+    [JsonIgnore] public bool EffectiveShadow => Shadow && !SolidBackground;
     [JsonIgnore] public Color BackgroundColor => ColorTranslator.FromHtml(Background);
     public Dictionary<CaptureMode, Shortcut> Shortcuts() => new()
     {

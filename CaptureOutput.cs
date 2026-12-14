@@ -90,7 +90,7 @@ internal static class CaptureOutput
                         using (var flat = Flatten(bitmap, settings.BackgroundColor))
                         using (var options = new EncoderParameters(1))
                         {
-                            options.Param[0] = new EncoderParameter(Encoder.Quality, (long)settings.Quality);
+                            options.Param[0] = new EncoderParameter(Encoder.Quality, settings.Lossless ? 100L : (long)settings.Quality);
                             var codec = ImageCodecInfo.GetImageEncoders().First(codec => codec.FormatID == ImageFormat.Jpeg.Guid);
                             flat.Save(output, codec, options);
                         }
@@ -118,7 +118,7 @@ internal static class CaptureOutput
         try
         {
             using var pixmap = new SKPixmap(Info(bitmap), data.Scan0, data.Stride);
-            var options = settings.WebPLossless
+            var options = settings.Lossless
                 ? new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossless, 75)
                 : new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, settings.Quality);
             if (!pixmap.Encode(output, options))

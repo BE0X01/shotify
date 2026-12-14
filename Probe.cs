@@ -79,7 +79,7 @@ internal static class Probe
                 var settings = new Settings { SaveFolder = directory, Background = "#FFA500" };
                 foreach (var (format, lossless) in new[] { (ImageType.Png, true), (ImageType.Jpg, false), (ImageType.WebP, true), (ImageType.WebP, false) })
                 {
-                    var path = CaptureOutput.Save(transparent, settings with { Format = format, WebPLossless = lossless, Quality = 76 }, DateTimeOffset.Now);
+                    var path = CaptureOutput.Save(transparent, settings with { Format = format, Lossless = lossless, Quality = 76 }, DateTimeOffset.Now);
                     report.Add($"encode {format} lossless={lossless}: {Path.GetFileName(path)} ({new FileInfo(path).Length} bytes)");
                 }
 
@@ -105,7 +105,7 @@ internal static class Probe
                 report.Add("shortcut registration, cross-window conflict and rollback verified");
 
                 Settings? applied = null;
-                ui = new SettingsWindow(settings with { Format = ImageType.Jpg }, "", (updated, _) => { applied = updated; return null; }, _ => { });
+                ui = new SettingsWindow(settings with { Format = ImageType.Jpg, Lossless = false }, "", (updated, _) => { applied = updated; return null; }, _ => { });
                 ui.Show();
                 await Task.Delay(150);
                 var handle = new System.Windows.Interop.WindowInteropHelper(ui).Handle;
@@ -118,8 +118,25 @@ internal static class Probe
                 Require(ui.PreviewBackground.Background is System.Windows.Media.DrawingBrush checker &&
                     checker.TileMode == System.Windows.Media.TileMode.Tile, "transparency preview uses vector checkerboard tiles");
                 await Snapshot("preferences-window.png");
+                ui.Shadow.IsChecked = true;
+                ui.SolidBackground.IsChecked = true;
+                Require(!ui.Shadow.IsEnabled && ui.PreviewCard.Effect is null && ui.ColorButton.IsEnabled,
+                    "solid color disables the shadow in the UI and preview");
+                Click(ui.SaveButton);
+                Require(applied is { SolidBackground: true, EffectiveShadow: false }, "solid capture ignores shadow");
+                ui.TransparentBackground.IsChecked = true;
+                Require(ui.Shadow.IsEnabled && ui.PreviewCard.Effect is not null, "transparent mode restores preview shadow");
 
                 Click(ui.CaptureTab);
+                await Task.Delay(120);
+                ui.DelayBox.ApplyTemplate();
+                ui.DelayBox.Focus();
+                ui.DelayBox.IsDropDownOpen = true;
+                await Task.Delay(120);
+                Require(ui.DelayBox.Template.FindName("PART_Popup", ui.DelayBox) is System.Windows.Controls.Primitives.Popup { IsOpen: true },
+                    "restyled dropdown opens");
+                ui.DelayBox.IsDropDownOpen = false;
+                await Snapshot("preferences-capture.png");
                 Require(ui.DimRegion.IsChecked == true, "existing dim behavior is the default");
                 ui.DimRegion.IsChecked = false;
                 ui.ScreenSound.IsChecked = false;
@@ -135,15 +152,15 @@ internal static class Probe
                 ui.UpdateRequested += () => checkedManually = true;
                 Click(ui.GeneralTab);
                 using var releaseJson = System.Text.Json.JsonDocument.Parse("""
-                    {"tag_name":"v1.0.3","assets":[
-                        {"name":"shotfy-setup-1.0.3-win-x64.exe","browser_download_url":"https://invalid.example/shotfy.exe"},
-                        {"name":"shotfy-setup-1.0.3-win-x64.exe","browser_download_url":"https://github.com/BE0X01/shotify/releases/download/v1.0.3/shotfy-setup-1.0.3-win-x64.exe"}]}
+                    {"tag_name":"v1.0.4","assets":[
+                        {"name":"shotfy-setup-1.0.4-win-x64.exe","browser_download_url":"https://invalid.example/shotfy.exe"},
+                        {"name":"shotfy-setup-1.0.4-win-x64.exe","browser_download_url":"https://github.com/BE0X01/shotify/releases/download/v1.0.4/shotfy-setup-1.0.4-win-x64.exe"}]}
                     """);
                 var latest = ReleaseUpdates.ParseRelease(releaseJson.RootElement);
                 Require(latest.Version > ReleaseUpdates.Current && latest.Installer?.Host == "github.com",
                     "release installer follows only the GitHub project asset");
                 ui.SetUpdateStatus(latest, "업데이트 있음", false);
-                Require(ui.DownloadButton.IsVisible && ui.UpdateVersions.Text.Contains("1.0.3"), "new EXE download is visible");
+                Require(ui.DownloadButton.IsVisible && ui.UpdateVersions.Text.Contains("1.0.4"), "new EXE download is visible");
                 Click(ui.CheckUpdateButton);
                 Require(checkedManually, "manual update check");
                 await Snapshot("preferences-update.png");
@@ -159,11 +176,20 @@ internal static class Probe
                 ui.Quality.Value = 72;
                 Click(ui.SaveButton);
                 Require(applied?.Quality == 72 && applied.FileNamePattern == ui.FileNamePattern.Text, "quality and filename rule saved");
-                ui.FormatBox.SelectedIndex = (int)ImageType.WebP;
+                ui.Lossless.IsChecked = true;
+                Require(!ui.Quality.IsEnabled && ui.QualityValue.Text == "100%", "JPG lossless option uses effective quality 100");
+                ui.WebPFormat.IsChecked = true;
                 ui.Lossless.IsChecked = true;
                 Require(!ui.Quality.IsEnabled && ui.Quality.Foreground is System.Windows.Media.SolidColorBrush brush &&
                     brush.Color == System.Windows.Media.Color.FromRgb(197, 203, 208), "lossless slider is light gray and disabled");
                 await Snapshot("preferences-storage.png");
+
+                ui.PngFormat.IsChecked = true;
+                ui.Lossless.IsChecked = false;
+                Require(!ui.Quality.IsEnabled && ui.QualityValue.Text == "—", "PNG always disables lossy quality");
+                ui.WebPFormat.IsChecked = true;
+                Require(ui.Quality.IsEnabled && ui.QualityValue.Text == "72%", "unchecking lossless restores saved slider value");
+                ui.Lossless.IsChecked = true;
 
                 var scaled = new System.Windows.Media.Imaging.RenderTargetBitmap(650, 518, 120, 120,
                     System.Windows.Media.PixelFormats.Pbgra32);
@@ -182,15 +208,34 @@ internal static class Probe
                 ui.ScreenKey.RaiseEvent(key);
                 Click(ui.SaveButton);
                 Require(applied?.ScreenKey.Key == Keys.F8, "WPF keyboard capture persists shortcut");
+                Require(ui.Feedback.Text == "설정을 저장했습니다.", "save confirmation is immediately visible");
+                await Task.Delay(2150);
+                Require(ui.Feedback.Text == "", "save confirmation expires after two seconds");
                 foreach (var button in new[] { ui.MinimizeButton, ui.CloseButton })
                 {
-                    Require(button.ActualWidth >= 42, "larger window button hit target");
+                    Require(button.ActualWidth == 37 && button.ActualHeight >= 28, "compact icon has a separate window-button hit target");
                     Click(button);
                     Require(!ui.IsVisible, "window button hides preferences");
                     ui.Show();
                     Require(ui.IsVisible, "preferences reopen after hiding");
                 }
-                report.Add("WPF settings, checkerboard, settings persistence, disabled slider and direct installer lookup verified");
+                bool closed = false;
+                ui.Closed += (_, _) => closed = true;
+                ui.HideToTray.IsChecked = false;
+                Click(ui.SaveButton);
+                Require(applied?.HideToTrayOnClose == false, "close-to-tray option is saved");
+                Click(ui.MinimizeButton);
+                Require(!ui.IsVisible && !closed, "minimize always hides");
+                ui.Show();
+                Click(ui.CloseButton);
+                Require(closed, "close exits with the tray option off");
+                ui = null;
+                TestSettingsAndEncoding(transparent, settings, directory);
+                var toast = CaptureNotifications.CreateContent("A & B.png", false);
+                Require(toast.GetElementsByTagName("image")[0].InnerText == "" &&
+                    ((Windows.Data.Xml.Dom.XmlElement)toast.GetElementsByTagName("image")[0]).GetAttribute("src").EndsWith("/Assets/shotfy.png") &&
+                    toast.GetElementsByTagName("text")[1].InnerText == "A & B.png", "toast uses the current icon and preserves text");
+                report.Add("radio groups, opacity-aware shadow, lossless encoding, tray close behavior, toast icon and transient save feedback verified");
 
                 async Task Snapshot(string name)
                 {
@@ -213,7 +258,7 @@ internal static class Probe
             finally
             {
                 File.WriteAllLines(Path.Combine(directory, "report.txt"), report);
-                ui?.Close();
+                ui?.CloseForExit();
                 sample.Close();
             }
         };
@@ -377,6 +422,27 @@ internal static class Probe
         Require(pixels[edge + 3] == 43, "anti-aliased pixels touching the window contour preserved");
         Require(pixels[interior + 3] == 25, "untouched interior alpha");
         report.Add("corner isolation verified: outside shadow removed, contour and interior alpha preserved");
+    }
+
+    private static void TestSettingsAndEncoding(Bitmap bitmap, Settings settings, string directory)
+    {
+        var defaults = new Settings();
+        Require(defaults.ScreenKey.ToString() == "Alt + Shift + 1" &&
+            defaults.WindowKey.ToString() == "Alt + Shift + 2" &&
+            defaults.RegionKey.ToString() == "Alt + Shift + 3" && defaults.HideToTrayOnClose,
+            "number keys and tray default");
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<Settings>(
+            """{"WebPLossless":false,"ScreenKey":{"Modifiers":2,"Key":116}}""");
+        Require(loaded is { Lossless: false } && loaded.ScreenKey == new Shortcut(2, Keys.F5),
+            "legacy lossless and saved hotkey are retained");
+        var time = DateTimeOffset.Now;
+        var capture = settings with { SaveFolder = directory, Format = ImageType.Jpg, Quality = 35 };
+        var fallback = File.ReadAllBytes(CaptureOutput.Save(bitmap, capture with { Lossless = true }, time));
+        var highest = File.ReadAllBytes(CaptureOutput.Save(bitmap, capture with { Lossless = false, Quality = 100 }, time));
+        var ordinary = File.ReadAllBytes(CaptureOutput.Save(bitmap, capture with { Lossless = false }, time));
+        Require(fallback.SequenceEqual(highest) && !fallback.SequenceEqual(ordinary), "JPG fallback produces quality-100 output");
+        var webp = File.ReadAllBytes(CaptureOutput.Save(bitmap, capture with { Format = ImageType.WebP, Lossless = true }, time));
+        Require(webp.AsSpan().IndexOf("VP8L"u8) >= 0, "WebP uses the lossless bitstream");
     }
 
     private static void Require(bool result, string check)
